@@ -58,6 +58,11 @@ def format_event(event: dict) -> str:
     elif kind == "cursor_config_changed":
         return "[CURSOR_CFG] cursor config changed"
 
+    elif kind == "log":
+        level   = data.get("level", "?")
+        message = data.get("message", "")
+        return f"[LOG  ] [{level:<5}] {message}"
+
     else:
         return f"[{kind.upper()[:6]}] {json.dumps(data, ensure_ascii=False)}"
 

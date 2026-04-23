@@ -46,7 +46,7 @@ namespace SafeExamBrowser.Client.Telemetry
 			httpClient?.Dispose();
 		}
 
-		private static string Escape(string value)
+		internal static string Escape(string value)
 		{
 			return value?.Replace("\\", "\\\\").Replace("\"", "\\\"") ?? string.Empty;
 		}

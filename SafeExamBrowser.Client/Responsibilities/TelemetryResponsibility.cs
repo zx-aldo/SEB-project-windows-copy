@@ -6,18 +6,20 @@ using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.Logging.Contracts;
 using SafeExamBrowser.Monitoring.Contracts.System;
 using SafeExamBrowser.Monitoring.Contracts.System.Events;
+using SafeExamBrowser.Settings.Logging;
 using SafeExamBrowser.WindowsApi.Contracts;
 using SafeExamBrowser.WindowsApi.Contracts.Events;
 
 namespace SafeExamBrowser.Client.Responsibilities
 {
-	internal class TelemetryResponsibility : ClientResponsibility
+	internal class TelemetryResponsibility : ClientResponsibility, ILogObserver
 	{
 		private const int CURSOR_INTERVAL_MS = 5000;
 
 		private const int VK_LSHIFT = 0xA0;
 		private const int VK_RSHIFT = 0xA1;
 
+		private readonly ILogger rootLogger;
 		private readonly INativeMethods nativeMethods;
 		private readonly ISystemSentinel sentinel;
 		private readonly TelemetryService telemetry;
@@ -28,14 +30,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		internal TelemetryResponsibility(
 			ClientContext context,
-			ILogger logger,
+			ILogger moduleLogger,
+			ILogger rootLogger,
 			INativeMethods nativeMethods,
 			ISystemSentinel sentinel,
-			string endpointUrl = TelemetryService.DEFAULT_ENDPOINT) : base(context, logger)
+			string endpointUrl = TelemetryService.DEFAULT_ENDPOINT) : base(context, moduleLogger)
 		{
+			this.rootLogger = rootLogger;
 			this.nativeMethods = nativeMethods;
 			this.sentinel = sentinel;
-			this.telemetry = new TelemetryService(logger, endpointUrl);
+			this.telemetry = new TelemetryService(moduleLogger, endpointUrl);
 		}
 
 		public override void Assume(ClientTask task)
@@ -57,6 +61,17 @@ namespace SafeExamBrowser.Client.Responsibilities
 			}
 		}
 
+		public void Notify(ILogContent content)
+		{
+			if (content is ILogMessage message)
+			{
+				var level = message.Severity.ToString().ToUpper();
+				var text = TelemetryService.Escape(message.Message);
+				var ts = message.DateTime.ToUniversalTime().ToString("o");
+				telemetry.Send("log", Context.SessionId.ToString(), $"{{\"level\":\"{level}\",\"message\":\"{text}\",\"ts\":\"{ts}\"}}");
+			}
+		}
+
 		private void RegisterEvents()
 		{
 			sentinel.CursorChanged += Sentinel_CursorChanged;
@@ -74,6 +89,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			Logger.Info($"[Telemetry] Started. Endpoint: {telemetry.EndpointUrl}");
 			telemetry.Send("session_started", Context.SessionId.ToString(), "{}");
 
+			rootLogger.Subscribe(this);
 			keyboardHookId = nativeMethods.RegisterKeyboardHook(KeyboardHookCallback);
 			cursorTimer = new Timer(OnCursorTimerTick, null, CURSOR_INTERVAL_MS, CURSOR_INTERVAL_MS);
 		}
@@ -88,6 +104,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 				nativeMethods.DeregisterKeyboardHook(keyboardHookId);
 				keyboardHookId = default;
 			}
+
+			rootLogger.Unsubscribe(this);
 
 			telemetry.Send("session_stopped", Context.SessionId.ToString(), "{}");
 			telemetry.Dispose();
