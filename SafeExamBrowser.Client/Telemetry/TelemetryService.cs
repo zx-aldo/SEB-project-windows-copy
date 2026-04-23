@@ -22,10 +22,10 @@ namespace SafeExamBrowser.Client.Telemetry
 			this.httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 		}
 
-		internal void Send(string eventType, string jsonData)
+		internal void Send(string eventType, string sessionId, string jsonData)
 		{
 			var timestamp = DateTime.UtcNow.ToString("o");
-			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{timestamp}\",\"data\":{jsonData}}}";
+			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{timestamp}\",\"sessionId\":\"{sessionId}\",\"data\":{jsonData}}}";
 
 			Task.Run(async () =>
 			{

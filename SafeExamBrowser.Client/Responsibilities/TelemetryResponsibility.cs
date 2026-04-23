@@ -72,7 +72,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private void StartTelemetry()
 		{
 			Logger.Info($"[Telemetry] Started. Endpoint: {telemetry.EndpointUrl}");
-			telemetry.Send("session_started", $"{{\"sessionId\":\"{Context.SessionId}\"}}");
+			telemetry.Send("session_started", Context.SessionId.ToString(), "{}");
 
 			keyboardHookId = nativeMethods.RegisterKeyboardHook(KeyboardHookCallback);
 			cursorTimer = new Timer(OnCursorTimerTick, null, CURSOR_INTERVAL_MS, CURSOR_INTERVAL_MS);
@@ -89,7 +89,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 				keyboardHookId = default;
 			}
 
-			telemetry.Send("session_stopped", $"{{\"sessionId\":\"{Context.SessionId}\"}}");
+			telemetry.Send("session_stopped", Context.SessionId.ToString(), "{}");
 			telemetry.Dispose();
 
 			Logger.Info("[Telemetry] Stopped.");
@@ -99,7 +99,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 		{
 			var (x, y) = nativeMethods.GetCursorPosition();
 			var timestamp = DateTime.UtcNow.ToString("o");
-			telemetry.Send("cursor_position", $"{{\"x\":{x},\"y\":{y},\"ts\":\"{timestamp}\"}}");
+			telemetry.Send("cursor_position", Context.SessionId.ToString(), $"{{\"x\":{x},\"y\":{y},\"ts\":\"{timestamp}\"}}");
 		}
 
 		private bool KeyboardHookCallback(int keyCode, KeyModifier modifier, KeyState state)
@@ -120,7 +120,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			var timestamp = DateTime.UtcNow.ToString("o");
 			var modifiersJson = BuildModifiersJson(modifiers);
 
-			telemetry.Send("key_press", $"{{\"keyCode\":{keyCode},\"keyName\":\"{keyName}\",\"modifiers\":{modifiersJson},\"isCombo\":{(isCombo ? "true" : "false")},\"ts\":\"{timestamp}\"}}");
+			telemetry.Send("key_press", Context.SessionId.ToString(), $"{{\"keyCode\":{keyCode},\"keyName\":\"{keyName}\",\"modifiers\":{modifiersJson},\"isCombo\":{(isCombo ? "true" : "false")},\"ts\":\"{timestamp}\"}}");
 
 			return false;
 		}
@@ -209,12 +209,12 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void Sentinel_CursorChanged(SentinelEventArgs args)
 		{
-			telemetry.Send("cursor_config_changed", "{}");
+			telemetry.Send("cursor_config_changed", Context.SessionId.ToString(), "{}");
 		}
 
 		private void Sentinel_SessionChanged(SessionSwitchReason reason)
 		{
-			telemetry.Send("session_changed", $"{{\"reason\":\"{reason}\"}}");
+			telemetry.Send("session_changed", Context.SessionId.ToString(), $"{{\"reason\":\"{reason}\"}}");
 		}
 	}
 }
