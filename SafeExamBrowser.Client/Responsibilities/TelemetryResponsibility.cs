@@ -86,10 +86,12 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void StartTelemetry()
 		{
+			telemetry.CustomUserID = Context.Settings?.CustomUserID ?? string.Empty;
 			Logger.Info($"[Telemetry] Started. Endpoint: {telemetry.EndpointUrl}");
 			telemetry.Send("session_started", Context.SessionId.ToString(), "{}");
 
 			rootLogger.Subscribe(this);
+			rootLogger.Info($"[Telemetry] CustomUserID = '{telemetry.CustomUserID}'");
 			keyboardHookId = nativeMethods.RegisterKeyboardHook(KeyboardHookCallback);
 			cursorTimer = new Timer(OnCursorTimerTick, null, CURSOR_INTERVAL_MS, CURSOR_INTERVAL_MS);
 		}

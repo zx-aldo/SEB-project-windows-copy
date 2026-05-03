@@ -458,6 +458,8 @@ namespace SebWindowsConfig
 			this.textBoxConfirmQuitPassword = new System.Windows.Forms.TextBox();
 			this.textBoxQuitPassword = new System.Windows.Forms.TextBox();
 			this.textBoxStartURL = new System.Windows.Forms.TextBox();
+			this.labelCustomUserID = new System.Windows.Forms.Label();
+			this.textBoxCustomUserID = new System.Windows.Forms.TextBox();
 			this.buttonHelp = new System.Windows.Forms.Button();
 			this.buttonAbout = new System.Windows.Forms.Button();
 			this.labelConfirmAdminPassword = new System.Windows.Forms.Label();
@@ -5810,6 +5812,8 @@ namespace SebWindowsConfig
 			this.tabPageGeneral.Controls.Add(this.textBoxConfirmQuitPassword);
 			this.tabPageGeneral.Controls.Add(this.textBoxQuitPassword);
 			this.tabPageGeneral.Controls.Add(this.textBoxStartURL);
+			this.tabPageGeneral.Controls.Add(this.labelCustomUserID);
+			this.tabPageGeneral.Controls.Add(this.textBoxCustomUserID);
 			this.tabPageGeneral.Controls.Add(this.buttonHelp);
 			this.tabPageGeneral.Controls.Add(this.buttonAbout);
 			this.tabPageGeneral.Controls.Add(this.labelConfirmAdminPassword);
@@ -6135,7 +6139,29 @@ namespace SebWindowsConfig
 			this.labelStartURL.Size = new System.Drawing.Size(54, 13);
 			this.labelStartURL.TabIndex = 22;
 			this.labelStartURL.Text = "Start URL";
-			// 
+			//
+			// labelCustomUserID
+			//
+			this.labelCustomUserID.AutoSize = true;
+			this.labelCustomUserID.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+			this.labelCustomUserID.Location = new System.Drawing.Point(27, 309);
+			this.labelCustomUserID.Margin = new System.Windows.Forms.Padding(2, 0, 2, 0);
+			this.labelCustomUserID.Name = "labelCustomUserID";
+			this.labelCustomUserID.Size = new System.Drawing.Size(75, 13);
+			this.labelCustomUserID.TabIndex = 59;
+			this.labelCustomUserID.Text = "Custom User ID";
+			//
+			// textBoxCustomUserID
+			//
+			this.textBoxCustomUserID.Font = new System.Drawing.Font("Courier New", 7.8F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+			this.textBoxCustomUserID.Location = new System.Drawing.Point(105, 305);
+			this.textBoxCustomUserID.Margin = new System.Windows.Forms.Padding(2, 1, 2, 1);
+			this.textBoxCustomUserID.Name = "textBoxCustomUserID";
+			this.textBoxCustomUserID.Size = new System.Drawing.Size(402, 19);
+			this.textBoxCustomUserID.TabIndex = 60;
+			this.toolTip1.SetToolTip(this.textBoxCustomUserID, "Custom user identifier sent with all telemetry events. Not included in configuration hash.");
+			this.textBoxCustomUserID.TextChanged += new System.EventHandler(this.textBoxCustomUserID_TextChanged);
+			//
 			// tabControlSebWindowsConfig
 			// 
 			this.tabControlSebWindowsConfig.Controls.Add(this.tabPageGeneral);
@@ -6563,6 +6589,8 @@ namespace SebWindowsConfig
         private System.Windows.Forms.TextBox textBoxConfirmQuitPassword;
         private System.Windows.Forms.TextBox textBoxQuitPassword;
         private System.Windows.Forms.TextBox textBoxStartURL;
+        private System.Windows.Forms.Label labelCustomUserID;
+        private System.Windows.Forms.TextBox textBoxCustomUserID;
         private System.Windows.Forms.Button buttonHelp;
         private System.Windows.Forms.Button buttonAbout;
         private System.Windows.Forms.Label labelConfirmAdminPassword;

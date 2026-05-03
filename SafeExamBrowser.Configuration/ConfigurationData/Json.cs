@@ -27,6 +27,7 @@ namespace SafeExamBrowser.Configuration.ConfigurationData
 				var process = true;
 
 				process &= !kvp.Key.Equals(Keys.General.OriginatorVersion, StringComparison.OrdinalIgnoreCase);
+				process &= !kvp.Key.Equals(Keys.General.CustomUserID, StringComparison.OrdinalIgnoreCase);
 				process &= !(kvp.Value is IDictionary<string, object> d) || d.Any();
 
 				if (process)

@@ -185,6 +185,7 @@ namespace SafeExamBrowser.Configuration.ConfigurationData
 
 		internal static class General
 		{
+			internal const string CustomUserID = "customUserID";
 			internal const string LogLevel = "logLevel";
 			internal const string OriginatorVersion = "originatorVersion";
 		}

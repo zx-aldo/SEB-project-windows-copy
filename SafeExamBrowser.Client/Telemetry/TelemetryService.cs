@@ -15,6 +15,8 @@ namespace SafeExamBrowser.Client.Telemetry
 
 		internal string EndpointUrl { get; set; }
 
+		internal string CustomUserID { get; set; } = string.Empty;
+
 		internal TelemetryService(ILogger logger, string endpointUrl = DEFAULT_ENDPOINT)
 		{
 			this.logger = logger;
@@ -25,7 +27,7 @@ namespace SafeExamBrowser.Client.Telemetry
 		internal void Send(string eventType, string sessionId, string jsonData)
 		{
 			var timestamp = DateTime.UtcNow.ToString("o");
-			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{timestamp}\",\"sessionId\":\"{sessionId}\",\"data\":{jsonData}}}";
+			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{timestamp}\",\"sessionId\":\"{sessionId}\",\"customUserId\":\"{Escape(CustomUserID)}\",\"data\":{jsonData}}}";
 
 			Task.Run(async () =>
 			{

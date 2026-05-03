@@ -48,6 +48,11 @@ namespace SafeExamBrowser.Settings
 		public ConfigurationMode ConfigurationMode { get; set; }
 
 		/// <summary>
+		/// Custom user identifier passed from the configuration tool (not included in hash).
+		/// </summary>
+		public string CustomUserID { get; set; }
+
+		/// <summary>
 		/// All display-related settings.
 		/// </summary>
 		public DisplaySettings Display { get; set; }
@@ -109,6 +114,7 @@ namespace SafeExamBrowser.Settings
 
 		public AppSettings()
 		{
+			CustomUserID = string.Empty;
 			Applications = new ApplicationSettings();
 			Audio = new AudioSettings();
 			Browser = new BrowserSettings();

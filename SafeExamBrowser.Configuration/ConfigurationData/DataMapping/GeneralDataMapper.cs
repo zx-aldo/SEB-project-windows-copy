@@ -17,10 +17,19 @@ namespace SafeExamBrowser.Configuration.ConfigurationData.DataMapping
 		{
 			switch (key)
 			{
+				case Keys.General.CustomUserID:
+					MapCustomUserID(settings, value);
+					break;
 				case Keys.General.LogLevel:
 					MapLogLevel(settings, value);
 					break;
 			}
+		}
+
+		private void MapCustomUserID(AppSettings settings, object value)
+		{
+			if (value is string id)
+				settings.CustomUserID = id;
 		}
 
 		private void MapLogLevel(AppSettings settings, object value)

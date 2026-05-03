@@ -299,6 +299,7 @@ namespace SebWindowsConfig
 			// Group "General"
 			textBoxStartURL.Text = (String) SEBSettings.settingsCurrent[SEBSettings.KeyStartURL];
 			textBoxSebServerURL.Text = (String) SEBSettings.settingsCurrent[SEBSettings.KeySebServerURL];
+			textBoxCustomUserID.Text = SEBSettings.settingsCurrent.ContainsKey(SEBSettings.KeyCustomUserID) ? (String) SEBSettings.settingsCurrent[SEBSettings.KeyCustomUserID] : "";
 
 			// If an admin password is saved in the settings (as a hash), 
 			// then we fill a placeholder string into the admin password text fields
@@ -1068,6 +1069,11 @@ namespace SebWindowsConfig
 		private void textBoxSebServerURL_TextChanged(object sender, EventArgs e)
 		{
 			SEBSettings.settingsCurrent[SEBSettings.KeySebServerURL] = textBoxSebServerURL.Text;
+		}
+
+		private void textBoxCustomUserID_TextChanged(object sender, EventArgs e)
+		{
+			SEBSettings.settingsCurrent[SEBSettings.KeyCustomUserID] = textBoxCustomUserID.Text;
 		}
 
 		private void textBoxAdminPassword_TextChanged(object sender, EventArgs e)

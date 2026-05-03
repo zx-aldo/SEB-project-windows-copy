@@ -680,6 +680,7 @@ namespace SebWindowsConfig.Utilities
 				var process = true;
 
 				process &= !kvp.Key.Equals(SEBSettings.KeyOriginatorVersion, StringComparison.OrdinalIgnoreCase);
+				process &= !kvp.Key.Equals(SEBSettings.KeyCustomUserID, StringComparison.OrdinalIgnoreCase);
 				process &= !(kvp.Value is IDictionary<string, object> d) || d.Any();
 
 				if (process)
