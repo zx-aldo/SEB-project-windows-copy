@@ -160,6 +160,13 @@ namespace SafeExamBrowser.Configuration.ConfigurationData
 			settings.Applications.Blacklist.Add(new BlacklistApplication { ExecutableName = "webexmta.exe", OriginalName = "webexmta.exe" });
 			settings.Applications.Blacklist.Add(new BlacklistApplication { ExecutableName = "Zoom.exe", OriginalName = "Zoom.exe" });
 
+			settings.Applications.BlockedPublishers.Add("TeamViewer");
+			settings.Applications.BlockedPublishers.Add("AnyDesk");
+			settings.Applications.BlockedPublishers.Add("Discord");
+			settings.Applications.BlockedPublishers.Add("Zoom Video Communications");
+			settings.Applications.BlockedPublishers.Add("Telegram");
+			settings.Applications.BlockedPublishers.Add("Slack Technologies");
+
 			settings.Browser.AdditionalWindow.AllowAddressBar = false;
 			settings.Browser.AdditionalWindow.AllowBackwardNavigation = true;
 			settings.Browser.AdditionalWindow.AllowDeveloperConsole = false;

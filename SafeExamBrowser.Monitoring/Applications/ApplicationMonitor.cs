@@ -26,6 +26,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 	public class ApplicationMonitor : IApplicationMonitor
 	{
 		private readonly IList<BlacklistApplication> blacklist;
+		private readonly IList<string> blockedPublishers;
 		private readonly ILogger logger;
 		private readonly INativeMethods nativeMethods;
 		private readonly IProcessFactory processFactory;
@@ -47,6 +48,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		public ApplicationMonitor(int interval_ms, ILogger logger, INativeMethods nativeMethods, IProcessFactory processFactory)
 		{
 			this.blacklist = new List<BlacklistApplication>();
+			this.blockedPublishers = new List<string>();
 			this.logger = logger;
 			this.nativeMethods = nativeMethods;
 			this.processes = new List<IProcess>();
@@ -61,6 +63,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 
 			InitializeProcesses();
 			InitializeBlacklist(settings, result);
+			InitializeBlockedPublishers(settings, result);
 			InitializeWhitelist(settings, result);
 
 			return result;
@@ -179,6 +182,10 @@ namespace SafeExamBrowser.Monitoring.Applications
 					HandleExplorerStart(process);
 				}
 				else if (!IsAllowed(process) && !TryTerminate(process))
+				{
+					AddFailed(process, failed);
+				}
+				else if (IsBlockedByPublisher(process) && !TryTerminate(process))
 				{
 					AddFailed(process, failed);
 				}
@@ -334,6 +341,46 @@ namespace SafeExamBrowser.Monitoring.Applications
 		{
 			processes = processFactory.GetAllRunning();
 			logger.Debug($"Initialized {processes.Count} currently running processes.");
+		}
+
+		private void InitializeBlockedPublishers(ApplicationSettings settings, InitializationResult result)
+		{
+			foreach (var publisher in settings.BlockedPublishers)
+				blockedPublishers.Add(publisher);
+
+			logger.Debug($"Initialized blocked publishers with {blockedPublishers.Count} entries{(blockedPublishers.Any() ? $": {string.Join(", ", blockedPublishers)}" : ".")}");
+
+			foreach (var process in processes)
+			{
+				if (IsBlockedByPublisher(process) && !TryTerminate(process))
+					AddFailed(process.Name, process, result);
+			}
+		}
+
+		private bool IsBlockedByPublisher(IProcess process)
+		{
+			if (!blockedPublishers.Any() || string.IsNullOrEmpty(process.Path) || !File.Exists(process.Path))
+				return false;
+
+			try
+			{
+				using (var cert = new X509Certificate2(process.Path))
+				{
+					var subject = cert.SubjectName.Name;
+
+					if (blockedPublishers.Any(p => subject.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0))
+					{
+						logger.Warn($"Process {process} has a blocked publisher: '{subject}'!");
+						return true;
+					}
+				}
+			}
+			catch
+			{
+				// unsigned process — not blocked by publisher
+			}
+
+			return false;
 		}
 
 		private void InitializeBlacklist(ApplicationSettings settings, InitializationResult result)
