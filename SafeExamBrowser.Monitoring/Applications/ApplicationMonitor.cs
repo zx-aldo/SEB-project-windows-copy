@@ -8,9 +8,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading.Tasks;
 using System.Timers;
+using ThreadingTimer = System.Threading.Timer;
 using SafeExamBrowser.Logging.Contracts;
 using SafeExamBrowser.Monitoring.Contracts.Applications;
 using SafeExamBrowser.Monitoring.Contracts.Applications.Events;
@@ -28,10 +32,13 @@ namespace SafeExamBrowser.Monitoring.Applications
 		private readonly Timer timer;
 		private readonly IList<WhitelistApplication> whitelist;
 
+		private const int CERTIFICATE_LOG_INTERVAL_MS = 30000;
+
 		private Guid? captureHookId;
 		private Guid? foregroundHookId;
 		private IList<IProcess> processes;
 		private Window activeWindow;
+		private ThreadingTimer certificateLogTimer;
 
 		public event ExplorerStartedEventHandler ExplorerStarted;
 		public event InstanceStartedEventHandler InstanceStarted;
@@ -90,6 +97,19 @@ namespace SafeExamBrowser.Monitoring.Applications
 				nativeMethods.DeregisterSystemEventHook(foregroundHookId.Value);
 				logger.Info($"Unregistered system foreground event with ID = {foregroundHookId}.");
 			}
+		}
+
+		public void StartCertificateLogging()
+		{
+			logger.Info("Starting process certificate logging.");
+			certificateLogTimer = new ThreadingTimer(OnCertificateLogTick, null, 0, CERTIFICATE_LOG_INTERVAL_MS);
+		}
+
+		public void StopCertificateLogging()
+		{
+			certificateLogTimer?.Dispose();
+			certificateLogTimer = null;
+			logger.Info("Stopped process certificate logging.");
 		}
 
 		public bool TryGetActiveApplication(out ActiveApplication application)
@@ -181,6 +201,35 @@ namespace SafeExamBrowser.Monitoring.Applications
 			}
 
 			timer.Start();
+		}
+
+		private void OnCertificateLogTick(object state)
+		{
+			var signed = new StringBuilder();
+			var unsigned = new StringBuilder();
+
+			foreach (var process in processFactory.GetAllRunning())
+			{
+				if (!string.IsNullOrEmpty(process.Path) && File.Exists(process.Path))
+				{
+					try
+					{
+						using (var cert = new X509Certificate2(process.Path))
+						{
+							signed.AppendLine($"  {process.Name} (PID {process.Id}): {cert.SubjectName.Name}");
+							continue;
+						}
+					}
+					catch
+					{
+					}
+				}
+
+				unsigned.AppendLine($"  {process.Name} (PID {process.Id})");
+			}
+
+			logger.Info($"Signed processes:\n{signed}");
+			logger.Info($"Unsigned processes:\n{unsigned}");
 		}
 
 		private void AddFailed(IProcess process, List<RunningApplication> failed)

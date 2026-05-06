@@ -88,6 +88,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void StopMonitoring()
 		{
+			applicationMonitor.StopCertificateLogging();
 			sentinel.StopMonitoring();
 		}
 
@@ -104,6 +105,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void StartMonitoring()
 		{
+			applicationMonitor.StartCertificateLogging();
 			sentinel.StartMonitoringSystemEvents();
 
 			if (!Settings.Security.AllowStickyKeys)
