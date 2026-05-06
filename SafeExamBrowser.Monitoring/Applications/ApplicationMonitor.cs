@@ -33,8 +33,6 @@ namespace SafeExamBrowser.Monitoring.Applications
 		private readonly Timer timer;
 		private readonly IList<WhitelistApplication> whitelist;
 
-		private const int CERTIFICATE_LOG_INTERVAL_MS = 30000;
-
 		private Guid? captureHookId;
 		private Guid? foregroundHookId;
 		private IList<IProcess> processes;
@@ -105,7 +103,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		public void StartCertificateLogging()
 		{
 			logger.Info("Starting process certificate logging.");
-			certificateLogTimer = new ThreadingTimer(OnCertificateLogTick, null, 0, CERTIFICATE_LOG_INTERVAL_MS);
+			certificateLogTimer = new ThreadingTimer(OnCertificateLogTick, null, 0, 30000);
 		}
 
 		public void StopCertificateLogging()
@@ -187,6 +185,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 				}
 				else if (IsBlockedByPublisher(process) && !TryTerminate(process))
 				{
+					logger.Warn($"Failed to terminate process {process} blocked by publisher");
 					AddFailed(process, failed);
 				}
 				else if (IsWhitelisted(process, out var applicationId))
@@ -353,7 +352,10 @@ namespace SafeExamBrowser.Monitoring.Applications
 			foreach (var process in processes)
 			{
 				if (IsBlockedByPublisher(process) && !TryTerminate(process))
+				{
+					logger.Warn($"Failed to terminate process {process} blocked by publisher");
 					AddFailed(process.Name, process, result);
+				}
 			}
 		}
 

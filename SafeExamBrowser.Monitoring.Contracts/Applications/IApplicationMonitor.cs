@@ -37,7 +37,7 @@ namespace SafeExamBrowser.Monitoring.Contracts.Applications
 		InitializationResult Initialize(ApplicationSettings settings);
 
 		/// <summary>
-		/// Starts logging process certificate information every 30 seconds.
+		/// Starts logging process certificate information.
 		/// </summary>
 		void StartCertificateLogging();
 

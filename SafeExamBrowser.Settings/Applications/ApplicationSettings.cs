@@ -23,7 +23,7 @@ namespace SafeExamBrowser.Settings.Applications
 		public IList<BlacklistApplication> Blacklist { get; set; }
 
 		/// <summary>
-		/// Certificate publisher substrings whose processes are not allowed to run during a session (e.g. "TeamViewer", "Discord").
+		/// Certificate publisher substrings whose processes are not allowed to run
 		/// </summary>
 		public IList<string> BlockedPublishers { get; set; }
 
