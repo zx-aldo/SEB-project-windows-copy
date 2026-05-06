@@ -299,14 +299,14 @@ namespace SafeExamBrowser.Monitoring.Applications
 			var isRuntime = true;
 
 			isClient &= process.Name == "SafeExamBrowser.Client.exe";
-			isClient &= process.OriginalName == "SafeExamBrowser.Client.exe";
+			isClient &= string.IsNullOrEmpty(process.OriginalName) || process.OriginalName == "SafeExamBrowser.Client.exe";
 
 			isRuntime &= process.Name == "SafeExamBrowser.exe";
-			isRuntime &= process.OriginalName == "SafeExamBrowser.exe";
+			isRuntime &= string.IsNullOrEmpty(process.OriginalName) || process.OriginalName == "SafeExamBrowser.exe";
 
 #if !DEBUG
-			isClient &= process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
-			isRuntime &= process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
+			isClient &= string.IsNullOrEmpty(process.Signature) || process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
+			isRuntime &= string.IsNullOrEmpty(process.Signature) || process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
 #endif
 
 			return isClient || isRuntime;
