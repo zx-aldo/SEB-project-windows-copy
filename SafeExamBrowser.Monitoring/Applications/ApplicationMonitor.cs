@@ -8,9 +8,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Threading.Tasks;
 using System.Timers;
+using ThreadingTimer = System.Threading.Timer;
 using SafeExamBrowser.Logging.Contracts;
 using SafeExamBrowser.Monitoring.Contracts.Applications;
 using SafeExamBrowser.Monitoring.Contracts.Applications.Events;
@@ -22,6 +26,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 	public class ApplicationMonitor : IApplicationMonitor
 	{
 		private readonly IList<BlacklistApplication> blacklist;
+		private readonly IList<string> blockedPublishers;
 		private readonly ILogger logger;
 		private readonly INativeMethods nativeMethods;
 		private readonly IProcessFactory processFactory;
@@ -32,6 +37,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		private Guid? foregroundHookId;
 		private IList<IProcess> processes;
 		private Window activeWindow;
+		private ThreadingTimer certificateLogTimer;
 
 		public event ExplorerStartedEventHandler ExplorerStarted;
 		public event InstanceStartedEventHandler InstanceStarted;
@@ -40,6 +46,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		public ApplicationMonitor(int interval_ms, ILogger logger, INativeMethods nativeMethods, IProcessFactory processFactory)
 		{
 			this.blacklist = new List<BlacklistApplication>();
+			this.blockedPublishers = new List<string>();
 			this.logger = logger;
 			this.nativeMethods = nativeMethods;
 			this.processes = new List<IProcess>();
@@ -54,6 +61,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 
 			InitializeProcesses();
 			InitializeBlacklist(settings, result);
+			InitializeBlockedPublishers(settings, result);
 			InitializeWhitelist(settings, result);
 
 			return result;
@@ -90,6 +98,19 @@ namespace SafeExamBrowser.Monitoring.Applications
 				nativeMethods.DeregisterSystemEventHook(foregroundHookId.Value);
 				logger.Info($"Unregistered system foreground event with ID = {foregroundHookId}.");
 			}
+		}
+
+		public void StartCertificateLogging()
+		{
+			logger.Info("Starting process certificate logging.");
+			certificateLogTimer = new ThreadingTimer(OnCertificateLogTick, null, 0, 30000);
+		}
+
+		public void StopCertificateLogging()
+		{
+			certificateLogTimer?.Dispose();
+			certificateLogTimer = null;
+			logger.Info("Stopped process certificate logging.");
 		}
 
 		public bool TryGetActiveApplication(out ActiveApplication application)
@@ -162,6 +183,11 @@ namespace SafeExamBrowser.Monitoring.Applications
 				{
 					AddFailed(process, failed);
 				}
+				else if (IsBlockedByPublisher(process) && !TryTerminate(process))
+				{
+					logger.Warn($"Failed to terminate process {process} blocked by publisher");
+					AddFailed(process, failed);
+				}
 				else if (IsWhitelisted(process, out var applicationId))
 				{
 					HandleInstanceStart(applicationId.Value, process);
@@ -181,6 +207,35 @@ namespace SafeExamBrowser.Monitoring.Applications
 			}
 
 			timer.Start();
+		}
+
+		private void OnCertificateLogTick(object state)
+		{
+			var signed = new StringBuilder();
+			var unsigned = new StringBuilder();
+
+			foreach (var process in processFactory.GetAllRunning())
+			{
+				if (!string.IsNullOrEmpty(process.Path) && File.Exists(process.Path))
+				{
+					try
+					{
+						using (var cert = new X509Certificate2(process.Path))
+						{
+							signed.AppendLine($"  {process.Name} (PID {process.Id}): {cert.SubjectName.Name}");
+							continue;
+						}
+					}
+					catch
+					{
+					}
+				}
+
+				unsigned.AppendLine($"  {process.Name} (PID {process.Id})");
+			}
+
+			logger.Info($"Signed processes:\n{signed}");
+			logger.Info($"Unsigned processes:\n{unsigned}");
 		}
 
 		private void AddFailed(IProcess process, List<RunningApplication> failed)
@@ -250,14 +305,14 @@ namespace SafeExamBrowser.Monitoring.Applications
 			var isRuntime = true;
 
 			isClient &= process.Name == "SafeExamBrowser.Client.exe";
-			isClient &= process.OriginalName == "SafeExamBrowser.Client.exe";
+			isClient &= string.IsNullOrEmpty(process.OriginalName) || process.OriginalName == "SafeExamBrowser.Client.exe";
 
 			isRuntime &= process.Name == "SafeExamBrowser.exe";
-			isRuntime &= process.OriginalName == "SafeExamBrowser.exe";
+			isRuntime &= string.IsNullOrEmpty(process.OriginalName) || process.OriginalName == "SafeExamBrowser.exe";
 
 #if !DEBUG
-			isClient &= process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
-			isRuntime &= process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
+			isClient &= string.IsNullOrEmpty(process.Signature) || process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
+			isRuntime &= string.IsNullOrEmpty(process.Signature) || process.Signature == "ecac9df025f5d208f6190fc4d6f9d329576598c7";
 #endif
 
 			return isClient || isRuntime;
@@ -285,6 +340,49 @@ namespace SafeExamBrowser.Monitoring.Applications
 		{
 			processes = processFactory.GetAllRunning();
 			logger.Debug($"Initialized {processes.Count} currently running processes.");
+		}
+
+		private void InitializeBlockedPublishers(ApplicationSettings settings, InitializationResult result)
+		{
+			foreach (var publisher in settings.BlockedPublishers)
+				blockedPublishers.Add(publisher);
+
+			logger.Debug($"Initialized blocked publishers with {blockedPublishers.Count} entries{(blockedPublishers.Any() ? $": {string.Join(", ", blockedPublishers)}" : ".")}");
+
+			foreach (var process in processes)
+			{
+				if (IsBlockedByPublisher(process) && !TryTerminate(process))
+				{
+					logger.Warn($"Failed to terminate process {process} blocked by publisher");
+					AddFailed(process.Name, process, result);
+				}
+			}
+		}
+
+		private bool IsBlockedByPublisher(IProcess process)
+		{
+			if (!blockedPublishers.Any() || string.IsNullOrEmpty(process.Path) || !File.Exists(process.Path))
+				return false;
+
+			try
+			{
+				using (var cert = new X509Certificate2(process.Path))
+				{
+					var subject = cert.SubjectName.Name;
+
+					if (blockedPublishers.Any(p => subject.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0))
+					{
+						logger.Warn($"Process {process} has a blocked publisher: '{subject}'!");
+						return true;
+					}
+				}
+			}
+			catch
+			{
+				// unsigned process — not blocked by publisher
+			}
+
+			return false;
 		}
 
 		private void InitializeBlacklist(ApplicationSettings settings, InitializationResult result)

@@ -50,7 +50,7 @@ namespace SafeExamBrowser.Client.Telemetry
 
 		internal static string Escape(string value)
 		{
-			return value?.Replace("\\", "\\\\").Replace("\"", "\\\"") ?? string.Empty;
+			return value?.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n") ?? string.Empty;
 		}
 	}
 }

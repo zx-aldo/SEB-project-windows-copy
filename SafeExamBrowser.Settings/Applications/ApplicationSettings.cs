@@ -23,6 +23,11 @@ namespace SafeExamBrowser.Settings.Applications
 		public IList<BlacklistApplication> Blacklist { get; set; }
 
 		/// <summary>
+		/// Certificate publisher substrings whose processes are not allowed to run
+		/// </summary>
+		public IList<string> BlockedPublishers { get; set; }
+
+		/// <summary>
 		/// All applications which are allowed to run during a session.
 		/// </summary>
 		public IList<WhitelistApplication> Whitelist { get; set; }
@@ -30,6 +35,7 @@ namespace SafeExamBrowser.Settings.Applications
 		public ApplicationSettings()
 		{
 			Blacklist = new List<BlacklistApplication>();
+			BlockedPublishers = new List<string>();
 			Whitelist = new List<WhitelistApplication>();
 		}
 	}

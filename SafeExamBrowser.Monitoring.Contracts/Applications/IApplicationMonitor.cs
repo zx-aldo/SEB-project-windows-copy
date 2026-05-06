@@ -37,6 +37,16 @@ namespace SafeExamBrowser.Monitoring.Contracts.Applications
 		InitializationResult Initialize(ApplicationSettings settings);
 
 		/// <summary>
+		/// Starts logging process certificate information.
+		/// </summary>
+		void StartCertificateLogging();
+
+		/// <summary>
+		/// Stops logging process certificate information.
+		/// </summary>
+		void StopCertificateLogging();
+
+		/// <summary>
 		/// Starts monitoring all initialized applications. Windows Explorer will always be monitored.
 		/// </summary>
 		void Start();
