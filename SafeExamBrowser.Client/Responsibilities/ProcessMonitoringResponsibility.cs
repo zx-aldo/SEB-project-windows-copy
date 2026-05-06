@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Linq;
 using System.IO;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -49,47 +48,32 @@ namespace SafeExamBrowser.Client.Responsibilities
 		{
 			try
 			{
-				var processes = Process.GetProcesses()
-					.Select(p => { try { return p.ProcessName; } catch { return null; } })
-					.Where(n => n != null)
-					.OrderBy(n => n)
-					.Distinct()
-					.ToList();
-
-				Logger.Info($"Running processes ({processes.Count}): {string.Join(", ", processes)}");
 				var signed = new StringBuilder();
 				var unsigned = new StringBuilder();
 
 				foreach (var process in Process.GetProcesses())
 				{
 					string name;
+					string path = null;
+					int pid;
 
 					try
 					{
 						name = process.ProcessName;
-
-						//Logger.Info($"Running processes name ({name})");
 					}
 					catch
 					{
-						//Logger.Info($"Running processes name fail");
 						continue;
 					}
-
-					string path = null;
 
 					try
 					{
 						path = process.MainModule?.FileName;
-						//Logger.Info($"Running processes path ({path})");
 					}
 					catch
 					{
-						//Logger.Info($"Running processes path fail");
 						// access denied for system/32-bit processes — still log them
 					}
-
-					int pid;
 
 					try
 					{
@@ -118,23 +102,12 @@ namespace SafeExamBrowser.Client.Responsibilities
 					unsigned.AppendLine($"  {name} (PID {pid})");
 				}
 
-				Logger.Info($"Running processes 2 ({processes.Count}): {string.Join(", ", processes)}");
-
-				Logger.Info($"Signed processes ({signed.Length} chars):");
-				foreach (var line in signed.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-				{
-					Logger.Info(line);
-				}
-
-				Logger.Info($"Unsigned processes ({unsigned.Length} chars):");
-				foreach (var line in unsigned.ToString().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-				{
-					Logger.Info(line);
-				}
+				Logger.Info($"Signed processes:\n{signed}");
+				Logger.Info($"Unsigned processes:\n{unsigned}");
 			}
 			catch (Exception e)
 			{
-				Logger.Info($"Failed to enumerate processes: {e.Message}");
+				Logger.Warn($"Failed to enumerate processes: {e.Message}");
 			}
 		}
 	}
