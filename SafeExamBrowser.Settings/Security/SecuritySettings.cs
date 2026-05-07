@@ -89,6 +89,11 @@ namespace SafeExamBrowser.Settings.Security
 		public IList<VersionRestriction> VersionRestrictions { get; set; }
 
 		/// <summary>
+		/// Block startup if forbidden TCP ports are active.
+		/// </summary>
+		public bool BlockForbiddenPorts { get; set; }
+
+		/// <summary>
 		/// Determines whether SEB is allowed to run in a virtual machine.
 		/// </summary>
 		public VirtualMachinePolicy VirtualMachinePolicy { get; set; }

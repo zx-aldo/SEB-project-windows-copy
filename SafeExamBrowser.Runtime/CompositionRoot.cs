@@ -151,6 +151,7 @@ namespace SafeExamBrowser.Runtime
 			var keyGenerator = new KeyGenerator(appConfig, integrityModule, ModuleLogger(nameof(KeyGenerator)));
 			var processFactory = new ProcessFactory(ModuleLogger(nameof(ProcessFactory)));
 			var proxyFactory = new ProxyFactory(new ProxyObjectFactory(), ModuleLogger(nameof(ProxyFactory)));
+			var portScanner = new PortScanner(ModuleLogger(nameof(PortScanner)));
 			var remoteSessionDetector = new RemoteSessionDetector(ModuleLogger(nameof(RemoteSessionDetector)));
 			var sentinel = new SystemSentinel(ModuleLogger(nameof(SystemSentinel)), nativeMethods, registry);
 			var server = new ServerProxy(appConfig, keyGenerator, ModuleLogger(nameof(ServerProxy)), systemInfo, userInfo);
@@ -161,6 +162,7 @@ namespace SafeExamBrowser.Runtime
 			operations.Enqueue(new ServerOperation(dependencies, fileSystem, repository, server, uiFactory));
 			operations.Enqueue(new VersionRestrictionOperation(dependencies));
 			operations.Enqueue(new DisclaimerOperation(dependencies));
+			operations.Enqueue(new PortScanOperation(dependencies, portScanner));
 			operations.Enqueue(new RemoteSessionOperation(dependencies, remoteSessionDetector));
 			operations.Enqueue(new SessionIntegrityOperation(dependencies, sentinel));
 			operations.Enqueue(new VirtualMachineOperation(dependencies, virtualMachineDetector));

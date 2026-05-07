@@ -411,6 +411,12 @@
     <Entry key="MessageBox_ReconfigurationErrorTitle">
         Reconfiguration Error
     </Entry>
+    <Entry key="MessageBox_ForbiddenPortDetected">
+        A forbidden TCP port is listening on this system 
+    </Entry>
+    <Entry key="MessageBox_ForbiddenPortDetectedTitle">
+        Forbidden Port Detected
+    </Entry>
     <Entry key="MessageBox_RemoteSessionNotAllowed">
         The system appears to be running in a remote session. The selected configuration does not allow SEB to be run in a remote session.
     </Entry>
@@ -641,6 +647,9 @@
     </Entry>
     <Entry key="OperationStatus_ValidateDisplayConfiguration">
         Validating display configuration policy
+    </Entry>
+    <Entry key="OperationStatus_ValidateForbiddenPortPolicy">
+        Validating forbidden port policy
     </Entry>
     <Entry key="OperationStatus_ValidateRemoteSessionPolicy">
         Validating remote session policy

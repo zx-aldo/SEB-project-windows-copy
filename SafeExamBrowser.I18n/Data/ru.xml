@@ -411,6 +411,12 @@
     <Entry key="MessageBox_ReconfigurationErrorTitle">
         Ошибка реконфигурации
     </Entry>
+    <Entry key="MessageBox_ForbiddenPortDetected">
+        На этом компьютере слушает запрещённый TCP-порт. SEB не может быть заупщен.
+    </Entry>
+    <Entry key="MessageBox_ForbiddenPortDetectedTitle">
+        Обнаружен запрещённый порт
+    </Entry>
     <Entry key="MessageBox_RemoteSessionNotAllowed">
         Система, по-видимому, запущена в удаленном сеансе. Выбранная конфигурация не позволяет запускать SEB в удаленном сеансе.
     </Entry>
@@ -627,6 +633,9 @@
     </Entry>
     <Entry key="OperationStatus_ValidateDisplayConfiguration">
         Проверка политики настройки отображения
+    </Entry>
+    <Entry key="OperationStatus_ValidateForbiddenPortPolicy">
+        Проверка политики запрещённых портов
     </Entry>
     <Entry key="OperationStatus_ValidateRemoteSessionPolicy">
         Проверка политики удаленного сеанса

@@ -65,6 +65,7 @@
     <Compile Include="Display\IDisplayMonitor.cs" />
     <Compile Include="Display\ValidationResult.cs" />
     <Compile Include="IClipboard.cs" />
+    <Compile Include="IPortScanner.cs" />
     <Compile Include="IRemoteSessionDetector.cs" />
     <Compile Include="IVirtualMachineDetector.cs" />
     <Compile Include="Keyboard\IKeyboardInterceptor.cs" />
