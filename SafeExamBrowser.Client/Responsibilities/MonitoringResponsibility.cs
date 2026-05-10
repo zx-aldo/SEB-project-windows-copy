@@ -12,6 +12,7 @@ using System.Linq;
 using System.Timers;
 using Microsoft.Win32;
 using SafeExamBrowser.Client.Contracts;
+using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.I18n.Contracts;
 using SafeExamBrowser.Logging.Contracts;
 using SafeExamBrowser.Monitoring.Contracts;
@@ -34,6 +35,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private readonly IExplorerShell explorerShell;
 		private readonly IPortScanner portScanner;
 		private readonly Timer portScanTimer;
+		private readonly TelemetryService telemetry;
 		private readonly ISystemSentinel sentinel;
 		private readonly ITaskbar taskbar;
 		private readonly IText text;
@@ -48,6 +50,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			ILogger logger,
 			IPortScanner portScanner,
 			ISystemSentinel sentinel,
+			TelemetryService telemetry,
 			ITaskbar taskbar,
 			IText text) : base(context, logger)
 		{
@@ -58,6 +61,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			this.explorerShell = explorerShell;
 			this.portScanner = portScanner;
 			this.portScanTimer = new Timer(5000) { AutoReset = true };
+			this.telemetry = telemetry;
 			this.sentinel = sentinel;
 			this.taskbar = taskbar;
 			this.text = text;
@@ -98,7 +102,6 @@ namespace SafeExamBrowser.Client.Responsibilities
 			applicationMonitor.StopCertificateLogging();
 			portScanTimer.Elapsed -= PortScanTimer_Elapsed;
 			portScanTimer.Stop();
-			Logger.Info("Stopped monitoring for forbidden remote access ports.");
 			sentinel.StopMonitoring();
 		}
 
@@ -119,7 +122,6 @@ namespace SafeExamBrowser.Client.Responsibilities
 			sentinel.StartMonitoringSystemEvents();
 			portScanTimer.Elapsed += PortScanTimer_Elapsed;
 			portScanTimer.Start();
-			Logger.Info("Started monitoring for forbidden remote access ports.");
 
 			if (!Settings.Security.AllowStickyKeys)
 			{
@@ -349,11 +351,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private void PortScanTimer_Elapsed(object sender, ElapsedEventArgs e)
 		{
 			var forbidden = portScanner.GetForbiddenActivePorts();
+			var status = "OK";
 
 			if (forbidden.Any())
 			{
+				status = "CRIT";
 				Logger.Warn($"Forbidden remote access ports: {string.Join(", ", forbidden)}.");
 			}
+
+			telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+				$"{{\"code\":\"TCP_PORTS\",\"status\":\"{status}\",\"details\":{{\"ports\":{"[" + string.Join(",", forbidden) + "]"}}}}}");
 		}
 	}
 }

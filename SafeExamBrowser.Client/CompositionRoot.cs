@@ -18,6 +18,7 @@ using SafeExamBrowser.Client.Contracts;
 using SafeExamBrowser.Client.Notifications;
 using SafeExamBrowser.Client.Operations;
 using SafeExamBrowser.Client.Responsibilities;
+using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.Communication.Contracts;
 using SafeExamBrowser.Communication.Contracts.Proxies;
 using SafeExamBrowser.Communication.Hosts;
@@ -196,14 +197,15 @@ namespace SafeExamBrowser.Client
 			Action shutdown)
 		{
 			var responsibilities = new Queue<ClientResponsibility>();
+			var telemetry = new TelemetryService(ModuleLogger(nameof(TelemetryService)));
 
 			responsibilities.Enqueue(new ApplicationsResponsibility(context, ModuleLogger(nameof(ApplicationsResponsibility))));
 			responsibilities.Enqueue(new BrowserResponsibility(context, coordinator, ModuleLogger(nameof(BrowserResponsibility)), messageBox, runtimeProxy, splashScreen, taskbar));
 			responsibilities.Enqueue(new CommunicationResponsibility(context, coordinator, ModuleLogger(nameof(CommunicationResponsibility)), messageBox, runtimeProxy, shutdown, splashScreen, text, uiFactory));
 			responsibilities.Enqueue(new IntegrityResponsibility(context, ModuleLogger(nameof(IntegrityResponsibility)), text));
-			responsibilities.Enqueue(new MonitoringResponsibility(actionCenter, applicationMonitor, context, coordinator, displayMonitor, explorerShell, ModuleLogger(nameof(MonitoringResponsibility)), portScanner, sentinel, taskbar, text));
-responsibilities.Enqueue(new NetworkResponsibility(context, ModuleLogger(nameof(NetworkResponsibility)), networkAdapter, text, uiFactory));
-			responsibilities.Enqueue(new TelemetryResponsibility(context, ModuleLogger(nameof(TelemetryResponsibility)), logger, nativeMethods, sentinel));
+			responsibilities.Enqueue(new MonitoringResponsibility(actionCenter, applicationMonitor, context, coordinator, displayMonitor, explorerShell, ModuleLogger(nameof(MonitoringResponsibility)), portScanner, sentinel, telemetry, taskbar, text));
+			responsibilities.Enqueue(new NetworkResponsibility(context, ModuleLogger(nameof(NetworkResponsibility)), networkAdapter, text, uiFactory));
+			responsibilities.Enqueue(new TelemetryResponsibility(context, ModuleLogger(nameof(TelemetryResponsibility)), logger, nativeMethods, sentinel, telemetry));
 			responsibilities.Enqueue(new ProctoringResponsibility(context, ModuleLogger(nameof(ProctoringResponsibility)), messageBox, uiFactory));
 			responsibilities.Enqueue(new ServerResponsibility(context, coordinator, ModuleLogger(nameof(ServerResponsibility)), text));
 			responsibilities.Enqueue(new ShellResponsibility(actionCenter, context, new HashAlgorithm(), ModuleLogger(nameof(ShellResponsibility)), messageBox, taskbar, uiFactory));
