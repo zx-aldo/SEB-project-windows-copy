@@ -351,16 +351,35 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private void PortScanTimer_Elapsed(object sender, ElapsedEventArgs e)
 		{
 			var forbidden = portScanner.GetForbiddenActivePorts();
-			var status = "OK";
+			var otherPorts = forbidden.Where(p => p != 3389).ToList();
+
+			if (forbidden.Contains(3389))
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"REMOTE_DESKTOP\",\"status\":\"CRIT\",\"details\":{{}}}}");
+			}
+			else
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"REMOTE_DESKTOP\",\"status\":\"OK\",\"details\":{{}}}}");
+			}
+
+			if (otherPorts.Count > 0 && !forbidden.Contains(3389) || otherPorts.Count > 1)
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"TCP_PORTS\",\"status\":\"CRIT\",\"details\":{{\"ports\":[{string.Join(",", otherPorts)}]}}}}");
+			}
+			else
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"TCP_PORTS\",\"status\":\"OK\",\"details\":{{}}}}");
+			} 
+
 
 			if (forbidden.Any())
 			{
-				status = "CRIT";
 				Logger.Warn($"Forbidden remote access ports: {string.Join(", ", forbidden)}.");
 			}
-
-			telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
-				$"{{\"code\":\"TCP_PORTS\",\"status\":\"{status}\",\"details\":{{\"ports\":{"[" + string.Join(",", forbidden) + "]"}}}}}");
 		}
 	}
 }
