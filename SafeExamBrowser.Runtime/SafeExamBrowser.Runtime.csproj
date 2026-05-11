@@ -100,6 +100,7 @@
     <Compile Include="Operations\Session\DisplayMonitorOperation.cs" />
     <Compile Include="Operations\Bootstrap\ApplicationIntegrityOperation.cs" />
     <Compile Include="Operations\Session\KioskModeOperation.cs" />
+    <Compile Include="Operations\Session\PortScanOperation.cs" />
     <Compile Include="Operations\Session\RemoteSessionOperation.cs" />
     <Compile Include="Operations\Session\SessionOperationSequence.cs" />
     <Compile Include="Operations\Session\ServerOperation.cs" />

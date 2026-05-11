@@ -67,6 +67,7 @@
     <Compile Include="Mouse\MouseInterceptor.cs" />
     <Compile Include="Applications\ApplicationMonitor.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="PortScanner.cs" />
     <Compile Include="RemoteSessionDetector.cs" />
     <Compile Include="System\Components\Cursors.cs" />
     <Compile Include="System\Components\EaseOfAccess.cs" />

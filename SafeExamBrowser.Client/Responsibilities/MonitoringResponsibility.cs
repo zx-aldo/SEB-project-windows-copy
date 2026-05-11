@@ -9,10 +9,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Timers;
 using Microsoft.Win32;
 using SafeExamBrowser.Client.Contracts;
+using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.I18n.Contracts;
 using SafeExamBrowser.Logging.Contracts;
+using SafeExamBrowser.Monitoring.Contracts;
 using SafeExamBrowser.Monitoring.Contracts.Applications;
 using SafeExamBrowser.Monitoring.Contracts.Display;
 using SafeExamBrowser.Monitoring.Contracts.System;
@@ -30,6 +33,9 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private readonly ICoordinator coordinator;
 		private readonly IDisplayMonitor displayMonitor;
 		private readonly IExplorerShell explorerShell;
+		private readonly IPortScanner portScanner;
+		private readonly Timer portScanTimer;
+		private readonly TelemetryService telemetry;
 		private readonly ISystemSentinel sentinel;
 		private readonly ITaskbar taskbar;
 		private readonly IText text;
@@ -42,7 +48,9 @@ namespace SafeExamBrowser.Client.Responsibilities
 			IDisplayMonitor displayMonitor,
 			IExplorerShell explorerShell,
 			ILogger logger,
+			IPortScanner portScanner,
 			ISystemSentinel sentinel,
+			TelemetryService telemetry,
 			ITaskbar taskbar,
 			IText text) : base(context, logger)
 		{
@@ -51,6 +59,9 @@ namespace SafeExamBrowser.Client.Responsibilities
 			this.coordinator = coordinator;
 			this.displayMonitor = displayMonitor;
 			this.explorerShell = explorerShell;
+			this.portScanner = portScanner;
+			this.portScanTimer = new Timer(5000) { AutoReset = true };
+			this.telemetry = telemetry;
 			this.sentinel = sentinel;
 			this.taskbar = taskbar;
 			this.text = text;
@@ -89,6 +100,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private void StopMonitoring()
 		{
 			applicationMonitor.StopCertificateLogging();
+			portScanTimer.Elapsed -= PortScanTimer_Elapsed;
+			portScanTimer.Stop();
 			sentinel.StopMonitoring();
 		}
 
@@ -107,6 +120,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 		{
 			applicationMonitor.StartCertificateLogging();
 			sentinel.StartMonitoringSystemEvents();
+			portScanTimer.Elapsed += PortScanTimer_Elapsed;
+			portScanTimer.Start();
 
 			if (!Settings.Security.AllowStickyKeys)
 			{
@@ -330,6 +345,40 @@ namespace SafeExamBrowser.Client.Responsibilities
 			else
 			{
 				Logger.Info("Sticky keys changed but lock screen is already active.");
+			}
+		}
+
+		private void PortScanTimer_Elapsed(object sender, ElapsedEventArgs e)
+		{
+			var forbidden = portScanner.GetForbiddenActivePorts();
+			var otherPorts = forbidden.Where(p => p != 3389).ToList();
+
+			if (forbidden.Contains(3389))
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"REMOTE_DESKTOP\",\"status\":\"CRIT\",\"details\":{{}}}}");
+			}
+			else
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"REMOTE_DESKTOP\",\"status\":\"OK\",\"details\":{{}}}}");
+			}
+
+			if (otherPorts.Count > 0 && !forbidden.Contains(3389) || otherPorts.Count > 1)
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"TCP_PORTS\",\"status\":\"CRIT\",\"details\":{{\"ports\":[{string.Join(",", otherPorts)}]}}}}");
+			}
+			else
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"TCP_PORTS\",\"status\":\"OK\",\"details\":{{}}}}");
+			} 
+
+
+			if (forbidden.Any())
+			{
+				Logger.Warn($"Forbidden remote access ports: {string.Join(", ", forbidden)}.");
 			}
 		}
 	}

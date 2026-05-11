@@ -34,12 +34,12 @@ namespace SafeExamBrowser.Client.Responsibilities
 			ILogger rootLogger,
 			INativeMethods nativeMethods,
 			ISystemSentinel sentinel,
-			string endpointUrl = TelemetryService.DEFAULT_ENDPOINT) : base(context, moduleLogger)
+			TelemetryService telemetry) : base(context, moduleLogger)
 		{
 			this.rootLogger = rootLogger;
 			this.nativeMethods = nativeMethods;
 			this.sentinel = sentinel;
-			this.telemetry = new TelemetryService(moduleLogger, endpointUrl);
+			this.telemetry = telemetry;
 		}
 
 		public override void Assume(ClientTask task)
