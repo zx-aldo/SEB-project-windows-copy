@@ -38,6 +38,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		private IList<IProcess> processes;
 		private Window activeWindow;
 		private ThreadingTimer certificateLogTimer;
+		private readonly HashSet<string> forbiddenProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 		public event ExplorerStartedEventHandler ExplorerStarted;
 		public event InstanceStartedEventHandler InstanceStarted;
@@ -131,6 +132,19 @@ namespace SafeExamBrowser.Monitoring.Applications
 			return application != default;
 		}
 
+		public IReadOnlyList<string> GetForbiddenProcessNames()
+		{
+			var result = new List<string>();
+
+			foreach (var process in processFactory.GetAllRunning())
+			{
+				if (IsBlockedByPublisher(process))
+					result.Add(process.Name);
+			}
+
+			return result;
+		}
+
 		public bool TryTerminate(RunningApplication application)
 		{
 			var success = true;
@@ -181,12 +195,18 @@ namespace SafeExamBrowser.Monitoring.Applications
 				}
 				else if (!IsAllowed(process) && !TryTerminate(process))
 				{
+					forbiddenProcessNames.Add(process.Name);
 					AddFailed(process, failed);
 				}
-				else if (IsBlockedByPublisher(process) && !TryTerminate(process))
+				else if (IsBlockedByPublisher(process))
 				{
-					logger.Warn($"Failed to terminate process {process} blocked by publisher");
-					AddFailed(process, failed);
+					logger.Warn($"Process {process} has a blocked publisher.");
+					forbiddenProcessNames.Add(process.Name);
+					if (!TryTerminate(process))
+					{
+						logger.Warn($"Failed to terminate process {process} blocked by publisher");
+						AddFailed(process, failed);
+					}
 				}
 				else if (IsWhitelisted(process, out var applicationId))
 				{
@@ -198,6 +218,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 			{
 				logger.Debug($"Process {process} has been terminated.");
 				processes.Remove(process);
+				forbiddenProcessNames.Remove(process.Name);
 			}
 
 			if (failed.Any())

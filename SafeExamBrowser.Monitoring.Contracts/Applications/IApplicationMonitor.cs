@@ -6,6 +6,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
+using System.Collections.Generic;
 using SafeExamBrowser.Monitoring.Contracts.Applications.Events;
 using SafeExamBrowser.Settings.Applications;
 
@@ -61,6 +62,11 @@ namespace SafeExamBrowser.Monitoring.Contracts.Applications
 		/// successful, otherwise <c>false</c>.
 		/// </summary>
 		bool TryGetActiveApplication(out ActiveApplication application);
+
+		/// <summary>
+		/// Returns the names of currently running forbidden processes
+		/// </summary>
+		IReadOnlyList<string> GetForbiddenProcessNames();
 
 		/// <summary>
 		/// Attempts to terminate all processes of the specified application. Returns <c>true</c> if successful, otherwise <c>false</c>.

@@ -35,6 +35,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private readonly IExplorerShell explorerShell;
 		private readonly IPortScanner portScanner;
 		private readonly Timer portScanTimer;
+		private readonly Timer processScanTimer;
 		private readonly TelemetryService telemetry;
 		private readonly ISystemSentinel sentinel;
 		private readonly ITaskbar taskbar;
@@ -61,6 +62,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			this.explorerShell = explorerShell;
 			this.portScanner = portScanner;
 			this.portScanTimer = new Timer(5000) { AutoReset = true };
+			this.processScanTimer = new Timer(5000) { AutoReset = true };
 			this.telemetry = telemetry;
 			this.sentinel = sentinel;
 			this.taskbar = taskbar;
@@ -102,6 +104,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 			applicationMonitor.StopCertificateLogging();
 			portScanTimer.Elapsed -= PortScanTimer_Elapsed;
 			portScanTimer.Stop();
+			processScanTimer.Elapsed -= ProcessScanTimer_Elapsed;
+			processScanTimer.Stop();
 			sentinel.StopMonitoring();
 		}
 
@@ -122,6 +126,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 			sentinel.StartMonitoringSystemEvents();
 			portScanTimer.Elapsed += PortScanTimer_Elapsed;
 			portScanTimer.Start();
+			processScanTimer.Elapsed += ProcessScanTimer_Elapsed;
+			processScanTimer.Start();
 
 			if (!Settings.Security.AllowStickyKeys)
 			{
@@ -163,6 +169,10 @@ namespace SafeExamBrowser.Client.Responsibilities
 			var terminateOption = new LockScreenOption { Text = text.Get(TextKey.LockScreen_ApplicationsTerminateOption) };
 
 			Logger.Warn("Detected termination failure of blacklisted application(s)!");
+
+			var namesJson = "[" + string.Join(",", applications.Select(a => $"\"{TelemetryService.Escape(a.Name)}\"")) + "]";
+			telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+				$"{{\"code\":\"BACKGROUND_PROCESSES\",\"status\":\"CRIT\",\"details\":{{\"applications\":{namesJson}}}}}");
 
 			var result = ShowLockScreen(message, title, new[] { allowOption, terminateOption });
 
@@ -377,8 +387,23 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 
 			if (forbidden.Any())
-			{
 				Logger.Warn($"Forbidden remote access ports: {string.Join(", ", forbidden)}.");
+		}
+
+		private void ProcessScanTimer_Elapsed(object sender, ElapsedEventArgs e)
+		{
+			var forbidden = applicationMonitor.GetForbiddenProcessNames();
+
+			if (forbidden.Count > 0)
+			{
+				var processesJson = "[" + string.Join(",", forbidden.Select(n => $"\"{TelemetryService.Escape(n)}\"")) + "]";
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"BACKGROUND_PROCESSES\",\"status\":\"WARN\",\"details\":{{\"processes\":{processesJson}}}}}");
+			}
+			else
+			{
+				telemetry.Send("diagnostic", Context.Settings.Browser.ConfigurationKey,
+					$"{{\"code\":\"BACKGROUND_PROCESSES\",\"status\":\"OK\",\"details\":{{}}}}");
 			}
 		}
 	}
