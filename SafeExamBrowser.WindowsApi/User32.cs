@@ -69,6 +69,9 @@ namespace SafeExamBrowser.WindowsApi
 		internal static extern int GetWindowTextLength(IntPtr hWnd);
 
 		[DllImport("user32.dll", SetLastError = true)]
+		internal static extern IntPtr GetForegroundWindow();
+
+		[DllImport("user32.dll", SetLastError = true)]
 		internal static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
 		[DllImport("user32.dll", SetLastError = true)]

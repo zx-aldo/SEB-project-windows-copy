@@ -6,6 +6,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 
+using System;
 using System.Collections.Generic;
 using SafeExamBrowser.SystemComponents.Contracts.Network.Events;
 
@@ -20,6 +21,16 @@ namespace SafeExamBrowser.SystemComponents.Contracts.Network
 		/// The connection status of the network adapter.
 		/// </summary>
 		ConnectionStatus Status { get; }
+
+		/// <summary>
+		/// Whether Windows reports an available network interface.
+		/// </summary>
+		bool IsAvailable { get; }
+
+		/// <summary>
+		/// Fired when Windows reports a change in network interface availability.
+		/// </summary>
+		event Action<bool> AvailabilityChanged;
 
 		/// <summary>
 		/// The type of the current network connection.

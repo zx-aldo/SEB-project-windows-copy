@@ -62,12 +62,14 @@ namespace SafeExamBrowser.Client.UnitTests
 		{
 			var order = 0;
 
-			responsibilities.Setup(r => r.Delegate(ClientTask.CloseShell)).Callback(() => Assert.AreEqual(1, ++order));
-			responsibilities.Setup(r => r.Delegate(ClientTask.DeregisterEvents)).Callback(() => Assert.AreEqual(2, ++order));
-			responsibilities.Setup(r => r.Delegate(ClientTask.UpdateSessionIntegrity)).Callback(() => Assert.AreEqual(3, ++order));
+			responsibilities.Setup(r => r.Delegate(ClientTask.StopExamEventLogging)).Callback(() => Assert.AreEqual(1, ++order));
+			responsibilities.Setup(r => r.Delegate(ClientTask.CloseShell)).Callback(() => Assert.AreEqual(2, ++order));
+			responsibilities.Setup(r => r.Delegate(ClientTask.DeregisterEvents)).Callback(() => Assert.AreEqual(3, ++order));
+			responsibilities.Setup(r => r.Delegate(ClientTask.UpdateSessionIntegrity)).Callback(() => Assert.AreEqual(4, ++order));
 
 			sut.Terminate();
 
+			responsibilities.Verify(r => r.Delegate(ClientTask.StopExamEventLogging), Times.Once);
 			responsibilities.Verify(r => r.Delegate(ClientTask.CloseShell), Times.Once);
 			responsibilities.Verify(r => r.Delegate(ClientTask.DeregisterEvents), Times.Once);
 			responsibilities.Verify(r => r.Delegate(ClientTask.UpdateSessionIntegrity), Times.Once);
@@ -98,6 +100,8 @@ namespace SafeExamBrowser.Client.UnitTests
 
 			// Client Ready
 			responsibilities.Setup(r => r.Delegate(ClientTask.VerifySessionIntegrity)).Callback(() => Assert.IsTrue(6 == ++order && clientReady < order));
+			splashScreen.Setup(s => s.Hide()).Callback(() => Assert.AreEqual(7, ++order));
+			responsibilities.Setup(r => r.Delegate(ClientTask.StartExamEventLogging)).Callback(() => Assert.AreEqual(8, ++order));
 
 			sut.TryStart();
 
@@ -107,6 +111,7 @@ namespace SafeExamBrowser.Client.UnitTests
 			responsibilities.Verify(r => r.Delegate(ClientTask.ScheduleIntegrityVerification), Times.Once);
 			responsibilities.Verify(r => r.Delegate(ClientTask.StartMonitoring), Times.Once);
 			responsibilities.Verify(r => r.Delegate(ClientTask.VerifySessionIntegrity), Times.Once);
+			responsibilities.Verify(r => r.Delegate(ClientTask.StartExamEventLogging), Times.Once);
 		}
 
 		[TestMethod]
@@ -131,6 +136,7 @@ namespace SafeExamBrowser.Client.UnitTests
 			sut.TryStart();
 
 			responsibilities.Verify(r => r.Delegate(ClientTask.VerifySessionIntegrity), Times.Never);
+			responsibilities.Verify(r => r.Delegate(ClientTask.StartExamEventLogging), Times.Never);
 		}
 
 		[TestMethod]

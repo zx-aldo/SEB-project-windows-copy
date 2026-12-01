@@ -7,7 +7,10 @@
  */
 
 using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Threading;
+using System.Windows.Threading;
 using SafeExamBrowser.WindowsApi.Constants;
 using SafeExamBrowser.WindowsApi.Contracts.Events;
 using SafeExamBrowser.WindowsApi.Delegates;
@@ -16,44 +19,62 @@ namespace SafeExamBrowser.WindowsApi.Hooks
 {
 	internal class SystemHook
 	{
-		private SystemEventCallback callback;
-		private AutoResetEvent detachEvent, detachResultAvailableEvent;
-		private bool detachSuccess;
+		private readonly SystemEventCallback callback;
+		private readonly uint eventId;
+		private Dispatcher dispatcher;
 		private EventDelegate eventDelegate;
-		private uint eventId;
 		private IntPtr handle;
+		private bool detachSuccess;
 
-		internal Guid Id { get; private set; }
+		internal Guid Id { get; }
+		internal int DetachError { get; private set; }
 
 		public SystemHook(SystemEventCallback callback, uint eventId)
 		{
 			this.callback = callback;
-			this.detachEvent = new AutoResetEvent(false);
-			this.detachResultAvailableEvent = new AutoResetEvent(false);
 			this.eventId = eventId;
 			this.Id = Guid.NewGuid();
 		}
 
 		internal void Attach()
 		{
+			dispatcher = Dispatcher.CurrentDispatcher;
+
 			// IMPORTANT:
 			// Ensures that the hook delegate does not get garbage collected prematurely, as it will be passed to unmanaged code.
 			// Not doing so will result in a <c>CallbackOnCollectedDelegate</c> error and subsequent application crash!
 			eventDelegate = new EventDelegate(LowLevelSystemProc);
 			handle = User32.SetWinEventHook(eventId, eventId, IntPtr.Zero, eventDelegate, 0, 0, Constant.WINEVENT_OUTOFCONTEXT);
+
+			if (handle == IntPtr.Zero)
+			{
+				throw new Win32Exception(Marshal.GetLastWin32Error());
+			}
 		}
 
-		internal void AwaitDetach()
+		internal void Run()
 		{
-			detachEvent.WaitOne();
-			detachSuccess = User32.UnhookWinEvent(handle);
-			detachResultAvailableEvent.Set();
+			// Out-of-context WinEvents arrive on the thread that registered the hook.
+			try
+			{
+				Dispatcher.Run();
+			}
+			finally
+			{
+				detachSuccess = User32.UnhookWinEvent(handle);
+				DetachError = detachSuccess ? 0 : Marshal.GetLastWin32Error();
+			}
 		}
 
 		internal bool Detach()
 		{
-			detachEvent.Set();
-			detachResultAvailableEvent.WaitOne();
+			if (Thread.CurrentThread == dispatcher.Thread)
+			{
+				throw new InvalidOperationException("Deregister the system event hook from outside its callback thread.");
+			}
+
+			dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
+			dispatcher.Thread.Join();
 
 			return detachSuccess;
 		}

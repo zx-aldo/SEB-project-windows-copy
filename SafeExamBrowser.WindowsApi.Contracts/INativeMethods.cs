@@ -78,6 +78,11 @@ namespace SafeExamBrowser.WindowsApi.Contracts
 		IEnumerable<IntPtr> GetOpenWindows();
 
 		/// <summary>
+		/// Retrieves the current foreground window, or <c>IntPtr.Zero</c> if there is none.
+		/// </summary>
+		IntPtr GetForegroundWindow();
+
+		/// <summary>
 		/// Retrieves the process identifier for the specified window handle.
 		/// </summary>
 		uint GetProcessIdFor(IntPtr window);

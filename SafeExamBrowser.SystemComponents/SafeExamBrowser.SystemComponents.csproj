@@ -61,6 +61,7 @@
     <Compile Include="Keyboard\KeyboardLayout.cs" />
     <Compile Include="Keyboard\Keyboard.cs" />
     <Compile Include="Network\Extensions.cs" />
+    <Compile Include="Peripherals\PeripheralMonitor.cs" />
     <Compile Include="PowerSupply\PowerSupply.cs" />
     <Compile Include="PowerSupply\PowerSupplyStatus.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

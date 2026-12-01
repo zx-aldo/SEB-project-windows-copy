@@ -83,6 +83,7 @@ namespace SafeExamBrowser.Client
 
 		private IActionCenter actionCenter;
 		private ApplicationMonitor applicationMonitor;
+		private ExamEventResponsibility examEvents;
 		private ILogger logger;
 		private IMessageBox messageBox;
 		private INativeMethods nativeMethods;
@@ -121,6 +122,7 @@ namespace SafeExamBrowser.Client
 			taskbar = uiFactory.CreateTaskbar(ModuleLogger("Taskbar"));
 			taskview = uiFactory.CreateTaskview();
 			userInfo = new UserInfo(ModuleLogger(nameof(UserInfo)));
+			examEvents = new ExamEventResponsibility(context, ModuleLogger(nameof(ExamEventResponsibility)), applicationMonitor, nativeMethods, networkAdapter, userInfo);
 
 			var applicationFactory = new ApplicationFactory(applicationMonitor, ModuleLogger(nameof(ApplicationFactory)), nativeMethods, processFactory, new Registry(ModuleLogger(nameof(Registry))));
 			var clipboard = new Clipboard(ModuleLogger(nameof(Clipboard)), nativeMethods);
@@ -209,6 +211,8 @@ namespace SafeExamBrowser.Client
 			responsibilities.Enqueue(new ProctoringResponsibility(context, ModuleLogger(nameof(ProctoringResponsibility)), messageBox, uiFactory));
 			responsibilities.Enqueue(new ServerResponsibility(context, coordinator, ModuleLogger(nameof(ServerResponsibility)), text));
 			responsibilities.Enqueue(new ShellResponsibility(actionCenter, context, new HashAlgorithm(), ModuleLogger(nameof(ShellResponsibility)), messageBox, taskbar, uiFactory));
+
+			responsibilities.Enqueue(examEvents);
 
 			return new ResponsibilityCollection<ClientTask>(logger, responsibilities);
 		}
@@ -310,7 +314,7 @@ namespace SafeExamBrowser.Client
 
 		private IOperation BuildKeyboardInterceptorOperation()
 		{
-			var keyboardInterceptor = new KeyboardInterceptor(ModuleLogger(nameof(KeyboardInterceptor)), nativeMethods, context.Settings.Keyboard);
+			var keyboardInterceptor = new KeyboardInterceptor(ModuleLogger(nameof(KeyboardInterceptor)), nativeMethods, context.Settings.Keyboard, examEvents.RecordShortcut);
 			var operation = new KeyboardInterceptorOperation(context, keyboardInterceptor, logger);
 
 			return operation;

@@ -71,6 +71,11 @@ namespace SafeExamBrowser.Client
 
 			splashScreen.Hide();
 
+			if (initialized)
+			{
+				responsibilities.Delegate(ClientTask.StartExamEventLogging);
+			}
+
 			return initialized;
 		}
 
@@ -78,6 +83,7 @@ namespace SafeExamBrowser.Client
 		{
 			logger.Log(string.Empty);
 			logger.Info("Initiating shutdown procedure...");
+			responsibilities.Delegate(ClientTask.StopExamEventLogging);
 
 			splashScreen.Show();
 			splashScreen.BringToForeground();

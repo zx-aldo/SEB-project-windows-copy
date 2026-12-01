@@ -37,9 +37,12 @@ namespace SafeExamBrowser.SystemComponents.Network
 
 		private bool HasWirelessAdapter => adapter != default;
 
+		public bool IsAvailable => NetworkInterface.GetIsNetworkAvailable();
+
 		public ConnectionStatus Status { get; private set; }
 		public ConnectionType Type { get; private set; }
 
+		public event Action<bool> AvailabilityChanged;
 		public event ChangedEventHandler Changed;
 		public event CredentialsRequiredEventHandler CredentialsRequired;
 
@@ -274,6 +277,7 @@ namespace SafeExamBrowser.SystemComponents.Network
 
 		private void NetworkChange_NetworkAvailabilityChanged(object sender, NetworkAvailabilityEventArgs e)
 		{
+			AvailabilityChanged?.Invoke(e.IsAvailable);
 			logger.Debug($"Network availability changed ({(e.IsAvailable ? "available" : "unavailable")}).");
 			Update();
 		}
