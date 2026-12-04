@@ -37,6 +37,7 @@ namespace SafeExamBrowser.Client.UnitTests
 				log.FocusChanged(true, 0);
 				log.ConnectivityChanged(true, 0);
 				log.FocusChanged(false, 500);
+				log.FocusChanged(false, 750);
 				log.ConnectivityChanged(false, 1000);
 				log.ConnectivityChanged(false, 1500);
 				log.CheckThresholds(10499);
@@ -113,6 +114,31 @@ namespace SafeExamBrowser.Client.UnitTests
 		}
 
 		[TestMethod]
+		public void ClipboardActions_ReportTheKeyboardDecisionWithoutClipboardContents()
+		{
+			using (var output = new StringWriter())
+			{
+				var log = CreateLog(output);
+				log.ClipboardActionAttempted("copy", false, 0);
+				log.ClipboardActionAttempted("cut", true, 1);
+				log.ClipboardActionAttempted("paste", true, 2);
+
+				var events = Read(output, "clipboard_action");
+
+				CollectionAssert.AreEqual(new[] { "copy", "cut", "paste" }, events.Select(r => r["payload"]["operation"].InnerText).ToArray());
+				CollectionAssert.AreEqual(new[] { "info", "suspicious", "suspicious" }, events.Select(r => r["severity"].InnerText).ToArray());
+				CollectionAssert.AreEqual(new[] { "false", "true", "true" }, events.Select(r => r["payload"]["blocked"].InnerText).ToArray());
+
+				foreach (var entry in events)
+				{
+					Assert.AreEqual("null", entry["payload"]["field_id"].GetAttribute("type"));
+					Assert.AreEqual("null", entry["payload"]["character_count"].GetAttribute("type"));
+					Assert.AreEqual("null", entry["payload"]["content_hash"].GetAttribute("type"));
+				}
+			}
+		}
+
+		[TestMethod]
 		public void DockerDelivery_RetriesWithTheSameStructuredEventAndNoFallbackOnSuccess()
 		{
 			const string data = "{\"event_id\":\"same-id\",\"session_id\":\"exam-session\",\"type\":\"focus_change\"}";
@@ -142,6 +168,7 @@ namespace SafeExamBrowser.Client.UnitTests
 				Assert.AreEqual("same-id", request["data"]["event_id"].InnerText);
 				Assert.AreEqual("exam-session", request["data"]["session_id"].InnerText);
 				Assert.IsFalse(File.Exists(path));
+				logger.Verify(l => l.Info("Docker receiver accepted focus_change (HTTP 204)."), Times.Once);
 			}
 			finally
 			{

@@ -80,6 +80,11 @@ namespace SafeExamBrowser.Client.ExamEvents
 
 					if (code >= 200 && code < 300)
 					{
+						if (item.Type == "focus_change" || item.Type == "peripheral_change" || item.Type == "clipboard_action")
+						{
+							logger.Info($"Docker receiver accepted {item.Type} (HTTP {code}).");
+						}
+
 						return null;
 					}
 

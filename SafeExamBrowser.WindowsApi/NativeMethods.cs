@@ -68,18 +68,14 @@ namespace SafeExamBrowser.WindowsApi
 
 		public void DeregisterKeyboardHook(Guid hookId)
 		{
-			var hook = KeyboardHooks.Values.FirstOrDefault(h => h.Id == hookId);
-
-			if (hook != default)
+			if (KeyboardHooks.TryRemove(hookId, out var hook))
 			{
-				var success = hook.Detach();
+				var error = hook.Detach();
 
-				if (!success)
+				if (error != 0)
 				{
-					throw new Win32Exception(Marshal.GetLastWin32Error());
+					throw new Win32Exception(error);
 				}
-
-				KeyboardHooks.TryRemove(hookId, out _);
 			}
 		}
 
@@ -316,31 +312,31 @@ namespace SafeExamBrowser.WindowsApi
 
 		public Guid RegisterKeyboardHook(KeyboardHookCallback callback)
 		{
-			var hookId = default(Guid);
-			var hookReadyEvent = new AutoResetEvent(false);
+			var ready = new TaskCompletionSource<Guid>();
 			var hookThread = new Thread(() =>
 			{
 				var hook = new KeyboardHook(callback);
-				var sleepEvent = new AutoResetEvent(false);
 
-				hook.Attach();
-				hookId = hook.Id;
-				KeyboardHooks[hookId] = hook;
-				hookReadyEvent.Set();
-
-				while (true)
+				try
 				{
-					sleepEvent.WaitOne();
+					hook.Attach();
 				}
+				catch (Exception e)
+				{
+					ready.SetException(e);
+					return;
+				}
+
+				KeyboardHooks[hook.Id] = hook;
+				ready.SetResult(hook.Id);
+				hook.Run();
 			});
 
 			hookThread.SetApartmentState(ApartmentState.STA);
 			hookThread.IsBackground = true;
 			hookThread.Start();
 
-			hookReadyEvent.WaitOne();
-
-			return hookId;
+			return ready.Task.GetAwaiter().GetResult();
 		}
 
 		public Guid RegisterMouseHook(MouseHookCallback callback)

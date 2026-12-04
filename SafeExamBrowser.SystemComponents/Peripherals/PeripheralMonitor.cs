@@ -29,7 +29,7 @@ namespace SafeExamBrowser.SystemComponents.Peripherals
 		{
 			var devices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			var scope = new ManagementScope(@"root\CIMV2");
-			var query = new ObjectQuery("SELECT PNPDeviceID, PNPClass FROM Win32_PnPEntity WHERE Present = TRUE");
+			var query = new ObjectQuery("SELECT PNPDeviceID, PNPClass, Present, ConfigManagerErrorCode, Service FROM Win32_PnPEntity");
 			var options = new EnumerationOptions { Rewindable = false, Timeout = TimeSpan.FromSeconds(3) };
 
 			using (var searcher = new ManagementObjectSearcher(scope, query, options))
@@ -41,7 +41,12 @@ namespace SafeExamBrowser.SystemComponents.Peripherals
 					{
 						var id = device["PNPDeviceID"] as string;
 
-						if (string.IsNullOrEmpty(id))
+						// Some device providers leave Present empty and mark disconnected devices with problem code 45.
+						var present = device["Present"] is bool isPresent
+							? isPresent
+							: !Equals(device["ConfigManagerErrorCode"], 45u);
+
+						if (string.IsNullOrEmpty(id) || !present)
 						{
 							continue;
 						}
@@ -50,9 +55,9 @@ namespace SafeExamBrowser.SystemComponents.Peripherals
 						{
 							devices[id] = "webcam";
 						}
-						else if (id.StartsWith(@"USB\", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"USBSTOR\", StringComparison.OrdinalIgnoreCase))
+						else
 						{
-							var type = GetDeviceType(device["PNPClass"] as string);
+							var type = GetDeviceType(id, device["PNPClass"] as string, device["Service"] as string);
 
 							if (type != null)
 							{
@@ -81,8 +86,25 @@ namespace SafeExamBrowser.SystemComponents.Peripherals
 			Changed?.Invoke();
 		}
 
-		private static string GetDeviceType(string deviceClass)
+		private static string GetDeviceType(string id, string deviceClass, string service)
 		{
+			if (id.StartsWith(@"USBSTOR\", StringComparison.OrdinalIgnoreCase) ||
+				string.Equals(service, "UASPStor", StringComparison.OrdinalIgnoreCase))
+			{
+				return "storage";
+			}
+
+			if (!id.StartsWith(@"USB\VID_", StringComparison.OrdinalIgnoreCase) &&
+				!id.StartsWith(@"HID\VID_", StringComparison.OrdinalIgnoreCase))
+			{
+				return null;
+			}
+
+			if (string.Equals(service, "usbvideo", StringComparison.OrdinalIgnoreCase))
+			{
+				return "webcam";
+			}
+
 			switch (deviceClass?.ToLowerInvariant())
 			{
 				case "camera":
@@ -99,7 +121,8 @@ namespace SafeExamBrowser.SystemComponents.Peripherals
 				case "media":
 					return "audio";
 				default:
-					return null;
+					return id.StartsWith(@"USB\VID_", StringComparison.OrdinalIgnoreCase) &&
+						id.IndexOf("&MI_", StringComparison.OrdinalIgnoreCase) < 0 ? "usb_device" : null;
 			}
 		}
 	}

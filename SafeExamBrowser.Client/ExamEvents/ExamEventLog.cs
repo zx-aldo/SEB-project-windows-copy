@@ -42,6 +42,11 @@ namespace SafeExamBrowser.Client.ExamEvents
 			this.startedAtUtc = startedAtUtc;
 		}
 
+		public void ClipboardActionAttempted(string operation, bool blocked, long now)
+		{
+			Write(now, "clipboard_action", blocked ? "suspicious" : "info", new ClipboardPayload(operation, blocked));
+		}
+
 		public void FocusChanged(bool focused, long now)
 		{
 			if (examFocused == focused)
@@ -291,6 +296,22 @@ namespace SafeExamBrowser.Client.ExamEvents
 				Previous = previous;
 				Current = current;
 				Duration = duration;
+			}
+		}
+
+		[DataContract]
+		private sealed class ClipboardPayload
+		{
+			[DataMember(Name = "operation", Order = 0)] public string Operation;
+			[DataMember(Name = "field_id", Order = 1)] public string FieldId = null;
+			[DataMember(Name = "character_count", Order = 2)] public int? CharacterCount = null;
+			[DataMember(Name = "content_hash", Order = 3)] public string ContentHash = null;
+			[DataMember(Name = "blocked", Order = 4)] public bool Blocked;
+
+			public ClipboardPayload(string operation, bool blocked)
+			{
+				Operation = operation;
+				Blocked = blocked;
 			}
 		}
 

@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using SafeExamBrowser.Client.ExamEvents;
 using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.Logging.Contracts;
@@ -30,13 +31,14 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private readonly INativeMethods nativeMethods;
 		private readonly INetworkAdapter networkAdapter;
 		private readonly IUserInfo userInfo;
-		private readonly PeripheralMonitor peripheralMonitor = new PeripheralMonitor();
 		private readonly object queueLock = new object();
 		private readonly Dictionary<string, string> connectedDevices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 		private BlockingCollection<Action> queue;
 		private Stopwatch clock;
 		private Thread writerThread;
+		private CancellationTokenSource peripheralCancellation;
+		private Task peripheralTask;
 		private Timer timer;
 		private Guid? observationHook;
 		private ExamEventLog log;
@@ -44,9 +46,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private string requiredWebcamId;
 		private string pseudonymSalt;
 		private uint clientProcessId;
-		private long lastScan;
+		private bool? observedFocus;
 		private bool seeded;
-		private int scanRequested;
 		private int tickQueued;
 
 		internal ExamEventResponsibility(ClientContext context, ILogger logger, ApplicationMonitor applicationMonitor,
@@ -76,6 +77,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 			Post(now => log.ShortcutAttempted(shortcut, operation, now));
 		}
 
+		internal void RecordClipboardAction(string operation, bool blocked)
+		{
+			var foreground = nativeMethods.GetForegroundWindow();
+
+			if (foreground != IntPtr.Zero && clientProcessId != 0 && nativeMethods.GetProcessIdFor(foreground) == clientProcessId)
+			{
+				Post(now => log.ClipboardActionAttempted(operation, blocked, now));
+			}
+		}
+
 		private void Start()
 		{
 			if (writerThread != null)
@@ -102,14 +113,17 @@ namespace SafeExamBrowser.Client.Responsibilities
 				telemetry = new TelemetryService(Logger) { CustomUserID = Settings.CustomUserID ?? string.Empty };
 				var telemetrySessionId = Settings.Browser.ConfigurationKey;
 				delivery = new ExamEventDelivery(telemetry, string.IsNullOrEmpty(telemetrySessionId) ? sessionId : telemetrySessionId, fallbackPath, Logger);
+				connectedDevices.Clear();
+				seeded = false;
 				clock = Stopwatch.StartNew();
-				log = new ExamEventLog(delivery.Enqueue, sessionId, userId, DateTime.UtcNow);
+				log = new ExamEventLog(DeliverExamEvent, sessionId, userId, DateTime.UtcNow);
 				pending = new BlockingCollection<Action>();
 				writerThread = new Thread(() => WriteEvents(pending)) { IsBackground = true, Name = "SEB exam event writer" };
 				writerThread.Start();
 
 				lock (queueLock)
 				{
+					observedFocus = null;
 					queue = pending;
 				}
 			}
@@ -158,7 +172,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 						applicationMonitor.ForegroundChanged += Window_ForegroundChanged;
 					}
 
-					Window_ForegroundChanged(nativeMethods.GetForegroundWindow());
+					ObserveCurrentForeground();
 				}
 			}
 			catch (Exception e)
@@ -166,8 +180,13 @@ namespace SafeExamBrowser.Client.Responsibilities
 				Logger.Error("Failed to initialize foreground observations for the exam event log.", e);
 			}
 
+			var cancellation = new CancellationTokenSource();
+			peripheralCancellation = cancellation;
+			var webcamId = requiredWebcamId;
+			peripheralTask = Task.Run(() => ObservePeripherals(webcamId, cancellation.Token));
 			timer = new Timer(Tick, null, 0, 500);
 			Logger.Info($"Sending structured exam events to '{TelemetryService.DEFAULT_ENDPOINT}'.");
+			Logger.Info("Foreground sampling is active (500 ms interval).");
 		}
 
 		private void Stop()
@@ -188,6 +207,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 			networkAdapter.AvailabilityChanged -= Network_AvailabilityChanged;
 			applicationMonitor.ForegroundChanged -= Window_ForegroundChanged;
 			timer?.Dispose();
+
+			if (peripheralCancellation != null)
+			{
+				var cancellation = peripheralCancellation;
+
+				cancellation.Cancel();
+				_ = peripheralTask.ContinueWith(_ => cancellation.Dispose(), TaskScheduler.Default);
+				peripheralCancellation = null;
+				peripheralTask = null;
+			}
 
 			if (observationHook.HasValue)
 			{
@@ -211,11 +240,11 @@ namespace SafeExamBrowser.Client.Responsibilities
 			delivery = null;
 		}
 
-		private bool Post(Action<long> action)
+		private bool Post(Action<long> action, CancellationToken cancellation = default)
 		{
 			lock (queueLock)
 			{
-				if (queue == null)
+				if (queue == null || cancellation.IsCancellationRequested)
 				{
 					return false;
 				}
@@ -226,6 +255,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 			}
 		}
 
+		private void DeliverExamEvent(string type, string timestamp, string json)
+		{
+			delivery.Enqueue(type, timestamp, json);
+
+			if (type == "focus_change" || type == "peripheral_change" || type == "clipboard_action")
+			{
+				Logger.Info($"Captured {type} and queued it for Docker delivery.");
+			}
+		}
+
 		private void Network_AvailabilityChanged(bool available)
 		{
 			Post(now => log.ConnectivityChanged(available, now));
@@ -233,13 +272,26 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void Window_ForegroundChanged(IntPtr window)
 		{
-			if (window != IntPtr.Zero)
-			{
-				var processId = nativeMethods.GetProcessIdFor(window);
+			// Read the current HWND so a delayed hook callback cannot override a newer sample.
+			ObserveCurrentForeground();
+		}
 
-				if (processId != 0)
+		private void ObserveCurrentForeground()
+		{
+			lock (queueLock)
+			{
+				if (queue == null)
 				{
-					var focused = processId == clientProcessId;
+					return;
+				}
+
+				var window = nativeMethods.GetForegroundWindow();
+				var processId = window != IntPtr.Zero ? nativeMethods.GetProcessIdFor(window) : 0;
+				var focused = processId == clientProcessId;
+
+				if (processId != 0 && observedFocus != focused)
+				{
+					observedFocus = focused;
 					Post(now => log.FocusChanged(focused, now));
 				}
 			}
@@ -247,6 +299,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void Tick(object state)
 		{
+			ObserveCurrentForeground();
+
 			if (Interlocked.Exchange(ref tickQueued, 1) != 0)
 			{
 				return;
@@ -256,22 +310,6 @@ namespace SafeExamBrowser.Client.Responsibilities
 			{
 				try
 				{
-					var requested = Interlocked.Exchange(ref scanRequested, 0) != 0;
-
-					if (requested || now - lastScan >= 3000)
-					{
-						lastScan = now;
-
-						try
-						{
-							UpdateDevices(now);
-						}
-						catch (Exception e)
-						{
-							Logger.Error("Failed to refresh the exam event device inventory.", e);
-						}
-					}
-
 					log.CheckThresholds(now);
 				}
 				finally
@@ -286,54 +324,71 @@ namespace SafeExamBrowser.Client.Responsibilities
 
 		private void WriteEvents(BlockingCollection<Action> pending)
 		{
+			foreach (var sample in pending.GetConsumingEnumerable())
+			{
+				try
+				{
+					sample();
+				}
+				catch (Exception e)
+				{
+					Logger.Error("Failed to process an exam event observation.", e);
+				}
+			}
+		}
+
+		private void ObservePeripherals(string webcamId, CancellationToken cancellation)
+		{
 			try
 			{
-				using (peripheralMonitor)
+				using (var monitor = new PeripheralMonitor())
 				{
-					connectedDevices.Clear();
-					seeded = false;
-					lastScan = 0;
-					Interlocked.Exchange(ref scanRequested, 1);
-					peripheralMonitor.Changed += Peripheral_Changed;
+					var scanRequested = 1;
+					var interval = Stopwatch.StartNew();
+					monitor.Changed += () => Interlocked.Exchange(ref scanRequested, 1);
 
 					try
 					{
-						peripheralMonitor.Start();
+						monitor.Start();
 					}
 					catch (Exception e)
 					{
 						Logger.Error("Failed to subscribe to WMI device changes. Periodic inventory checks will continue.", e);
 					}
 
-					foreach (var sample in pending.GetConsumingEnumerable())
+					while (!cancellation.IsCancellationRequested)
 					{
-						try
+						if (Interlocked.Exchange(ref scanRequested, 0) != 0 || interval.ElapsedMilliseconds >= 3000)
 						{
-							sample();
-						}
-						catch (Exception e)
-						{
-							Logger.Error("Failed to process an exam event observation.", e);
-						}
-					}
+							interval.Restart();
 
-					peripheralMonitor.Changed -= Peripheral_Changed;
+							try
+							{
+								var devices = monitor.ReadConnectedDevices(webcamId);
+
+								if (!Post(now => UpdateDevices(devices, now), cancellation))
+								{
+									return;
+								}
+							}
+							catch (Exception e)
+							{
+								Logger.Error("Failed to refresh the exam event device inventory.", e);
+							}
+						}
+
+						cancellation.WaitHandle.WaitOne(500);
+					}
 				}
 			}
 			catch (Exception e)
 			{
-				Logger.Error("Failed to close the exam event collectors.", e);
+				Logger.Error("The exam event device inventory worker failed.", e);
 			}
 		}
 
-		private void Peripheral_Changed()
+		private void UpdateDevices(IDictionary<string, string> current, long now)
 		{
-			Interlocked.Exchange(ref scanRequested, 1);
-		}
-
-		private void UpdateDevices(long now)
-		{
-			var current = peripheralMonitor.ReadConnectedDevices(requiredWebcamId);
 			var changes = new List<Peripheral>();
 
 			if (!seeded && !string.IsNullOrEmpty(requiredWebcamId) && !current.ContainsKey(requiredWebcamId))
@@ -365,6 +420,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			{
 				log.SeedPeripherals(changes, now);
 				seeded = true;
+				Logger.Info($"Peripheral inventory ready ({current.Count} devices tracked).");
 			}
 
 			connectedDevices.Clear();
