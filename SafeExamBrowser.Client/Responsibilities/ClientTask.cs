@@ -68,6 +68,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 		/// <summary>
 		/// Verify the session integrity during application initialization.
 		/// </summary>
-		VerifySessionIntegrity
+		VerifySessionIntegrity,
+
+		/// <summary>
+		/// Start the session's structured exam event log.
+		/// </summary>
+		StartExamEventLogging,
+
+		/// <summary>
+		/// Stop collecting and flush the structured exam event log.
+		/// </summary>
+		StopExamEventLogging
 	}
 }

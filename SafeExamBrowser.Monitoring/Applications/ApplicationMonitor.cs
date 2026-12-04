@@ -20,6 +20,7 @@ using SafeExamBrowser.Monitoring.Contracts.Applications;
 using SafeExamBrowser.Monitoring.Contracts.Applications.Events;
 using SafeExamBrowser.Settings.Applications;
 using SafeExamBrowser.WindowsApi.Contracts;
+using SafeExamBrowser.WindowsApi.Contracts.Events;
 
 namespace SafeExamBrowser.Monitoring.Applications
 {
@@ -41,6 +42,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 		private readonly HashSet<string> forbiddenProcessNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 		public event ExplorerStartedEventHandler ExplorerStarted;
+		public event SystemEventCallback ForegroundChanged;
 		public event InstanceStartedEventHandler InstanceStarted;
 		public event TerminationFailedEventHandler TerminationFailed;
 
@@ -78,7 +80,7 @@ namespace SafeExamBrowser.Monitoring.Applications
 			captureHookId = nativeMethods.RegisterSystemCaptureStartEvent(SystemEvent_WindowChanged);
 			logger.Info($"Registered system capture start event with ID = {captureHookId}.");
 
-			foregroundHookId = nativeMethods.RegisterSystemForegroundEvent(SystemEvent_WindowChanged);
+			foregroundHookId = nativeMethods.RegisterSystemForegroundEvent(SystemEvent_ForegroundChanged);
 			logger.Info($"Registered system foreground event with ID = {foregroundHookId}.");
 		}
 
@@ -155,6 +157,12 @@ namespace SafeExamBrowser.Monitoring.Applications
 			}
 
 			return success;
+		}
+
+		private void SystemEvent_ForegroundChanged(IntPtr handle)
+		{
+			ForegroundChanged?.Invoke(handle);
+			SystemEvent_WindowChanged(handle);
 		}
 
 		private void SystemEvent_WindowChanged(IntPtr handle)

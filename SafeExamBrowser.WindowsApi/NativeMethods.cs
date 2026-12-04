@@ -14,6 +14,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using SafeExamBrowser.WindowsApi.Constants;
 using SafeExamBrowser.WindowsApi.Contracts;
 using SafeExamBrowser.WindowsApi.Contracts.Events;
@@ -67,18 +68,14 @@ namespace SafeExamBrowser.WindowsApi
 
 		public void DeregisterKeyboardHook(Guid hookId)
 		{
-			var hook = KeyboardHooks.Values.FirstOrDefault(h => h.Id == hookId);
-
-			if (hook != default)
+			if (KeyboardHooks.TryRemove(hookId, out var hook))
 			{
-				var success = hook.Detach();
+				var error = hook.Detach();
 
-				if (!success)
+				if (error != 0)
 				{
-					throw new Win32Exception(Marshal.GetLastWin32Error());
+					throw new Win32Exception(error);
 				}
-
-				KeyboardHooks.TryRemove(hookId, out _);
 			}
 		}
 
@@ -107,12 +104,12 @@ namespace SafeExamBrowser.WindowsApi
 			{
 				var success = hook.Detach();
 
+				SystemHooks.TryRemove(hookId, out _);
+
 				if (!success)
 				{
-					throw new Win32Exception(Marshal.GetLastWin32Error());
+					throw new Win32Exception(hook.DetachError);
 				}
-
-				SystemHooks.TryRemove(hookId, out _);
 			}
 		}
 
@@ -193,6 +190,11 @@ namespace SafeExamBrowser.WindowsApi
 			}
 
 			return windows;
+		}
+
+		public IntPtr GetForegroundWindow()
+		{
+			return User32.GetForegroundWindow();
 		}
 
 		public uint GetProcessIdFor(IntPtr window)
@@ -310,31 +312,31 @@ namespace SafeExamBrowser.WindowsApi
 
 		public Guid RegisterKeyboardHook(KeyboardHookCallback callback)
 		{
-			var hookId = default(Guid);
-			var hookReadyEvent = new AutoResetEvent(false);
+			var ready = new TaskCompletionSource<Guid>();
 			var hookThread = new Thread(() =>
 			{
 				var hook = new KeyboardHook(callback);
-				var sleepEvent = new AutoResetEvent(false);
 
-				hook.Attach();
-				hookId = hook.Id;
-				KeyboardHooks[hookId] = hook;
-				hookReadyEvent.Set();
-
-				while (true)
+				try
 				{
-					sleepEvent.WaitOne();
+					hook.Attach();
 				}
+				catch (Exception e)
+				{
+					ready.SetException(e);
+					return;
+				}
+
+				KeyboardHooks[hook.Id] = hook;
+				ready.SetResult(hook.Id);
+				hook.Run();
 			});
 
 			hookThread.SetApartmentState(ApartmentState.STA);
 			hookThread.IsBackground = true;
 			hookThread.Start();
 
-			hookReadyEvent.WaitOne();
-
-			return hookId;
+			return ready.Task.GetAwaiter().GetResult();
 		}
 
 		public Guid RegisterMouseHook(MouseHookCallback callback)
@@ -378,26 +380,31 @@ namespace SafeExamBrowser.WindowsApi
 
 		internal Guid RegisterSystemEvent(SystemEventCallback callback, uint eventId)
 		{
-			var hookId = default(Guid);
-			var hookReadyEvent = new AutoResetEvent(false);
+			var ready = new TaskCompletionSource<Guid>();
 			var hookThread = new Thread(() =>
 			{
 				var hook = new SystemHook(callback, eventId);
 
-				hook.Attach();
-				hookId = hook.Id;
-				SystemHooks[hookId] = hook;
-				hookReadyEvent.Set();
-				hook.AwaitDetach();
+				try
+				{
+					hook.Attach();
+				}
+				catch (Exception e)
+				{
+					ready.SetException(e);
+					return;
+				}
+
+				SystemHooks[hook.Id] = hook;
+				ready.SetResult(hook.Id);
+				hook.Run();
 			});
 
 			hookThread.SetApartmentState(ApartmentState.STA);
 			hookThread.IsBackground = true;
 			hookThread.Start();
 
-			hookReadyEvent.WaitOne();
-
-			return hookId;
+			return ready.Task.GetAwaiter().GetResult();
 		}
 
 		public void RemoveWallpaper()

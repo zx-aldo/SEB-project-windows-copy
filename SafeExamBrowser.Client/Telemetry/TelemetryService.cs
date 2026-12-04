@@ -1,6 +1,8 @@
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using SafeExamBrowser.Logging.Contracts;
 
@@ -17,30 +19,40 @@ namespace SafeExamBrowser.Client.Telemetry
 
 		internal string CustomUserID { get; set; } = string.Empty;
 
-		internal TelemetryService(ILogger logger, string endpointUrl = DEFAULT_ENDPOINT)
+		internal TelemetryService(ILogger logger, string endpointUrl = DEFAULT_ENDPOINT, HttpMessageHandler handler = null)
 		{
 			this.logger = logger;
 			this.EndpointUrl = endpointUrl;
-			this.httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+			this.httpClient = handler == null ? new HttpClient() : new HttpClient(handler);
+			this.httpClient.Timeout = TimeSpan.FromSeconds(5);
 		}
 
 		internal void Send(string eventType, string sessionId, string jsonData)
 		{
 			var timestamp = DateTime.UtcNow.ToString("o");
-			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{timestamp}\",\"sessionId\":\"{sessionId}\",\"customUserId\":\"{Escape(CustomUserID)}\",\"data\":{jsonData}}}";
 
 			Task.Run(async () =>
 			{
 				try
 				{
-					var content = new StringContent(payload, Encoding.UTF8, "application/json");
-					await httpClient.PostAsync(EndpointUrl, content);
+					await PostAsync(eventType, sessionId, timestamp, jsonData, CancellationToken.None);
 				}
 				catch (Exception e)
 				{
 					logger.Warn($"[Telemetry] Failed to send event '{eventType}': {e.Message}");
 				}
 			});
+		}
+
+		internal async Task<HttpStatusCode> PostAsync(string eventType, string sessionId, string timestamp, string jsonData, CancellationToken cancellationToken)
+		{
+			var payload = $"{{\"event\":\"{Escape(eventType)}\",\"timestamp\":\"{Escape(timestamp)}\",\"sessionId\":\"{Escape(sessionId)}\",\"customUserId\":\"{Escape(CustomUserID)}\",\"data\":{jsonData}}}";
+
+			using (var content = new StringContent(payload, Encoding.UTF8, "application/json"))
+			using (var response = await httpClient.PostAsync(EndpointUrl, content, cancellationToken).ConfigureAwait(false))
+			{
+				return response.StatusCode;
+			}
 		}
 
 		public void Dispose()

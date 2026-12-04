@@ -7,6 +7,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
 using SafeExamBrowser.Logging.Contracts;
@@ -23,12 +24,29 @@ namespace SafeExamBrowser.Monitoring.Keyboard
 		private readonly ILogger logger;
 		private readonly INativeMethods nativeMethods;
 		private readonly KeyboardSettings settings;
+		private readonly Action<string, string> restrictedShortcutAttempted;
+		private readonly Action<string, bool> clipboardActionAttempted;
+		private readonly HashSet<Key> heldClipboardKeys = new HashSet<Key>();
+		private readonly HashSet<Key> heldShortcutKeys = new HashSet<Key>();
 
 		public KeyboardInterceptor(ILogger logger, INativeMethods nativeMethods, KeyboardSettings settings)
+			: this(logger, nativeMethods, settings, null)
+		{
+		}
+
+		public KeyboardInterceptor(ILogger logger, INativeMethods nativeMethods, KeyboardSettings settings, Action<string, string> restrictedShortcutAttempted)
+			: this(logger, nativeMethods, settings, restrictedShortcutAttempted, null)
+		{
+		}
+
+		public KeyboardInterceptor(ILogger logger, INativeMethods nativeMethods, KeyboardSettings settings,
+			Action<string, string> restrictedShortcutAttempted, Action<string, bool> clipboardActionAttempted)
 		{
 			this.logger = logger;
 			this.nativeMethods = nativeMethods;
 			this.settings = settings;
+			this.restrictedShortcutAttempted = restrictedShortcutAttempted;
+			this.clipboardActionAttempted = clipboardActionAttempted;
 		}
 
 		public void Start()
@@ -41,6 +59,9 @@ namespace SafeExamBrowser.Monitoring.Keyboard
 			if (hookId.HasValue)
 			{
 				nativeMethods.DeregisterKeyboardHook(hookId.Value);
+				hookId = null;
+				heldShortcutKeys.Clear();
+				heldClipboardKeys.Clear();
 			}
 		}
 
@@ -77,7 +98,17 @@ namespace SafeExamBrowser.Monitoring.Keyboard
 			block |= modifier.HasFlag(KeyModifier.Ctrl) && key == Key.V && !settings.AllowCtrlV;
 			block |= modifier.HasFlag(KeyModifier.Ctrl) && key == Key.X && !settings.AllowCtrlX;
 
+			if (restrictedShortcutAttempted != null)
+			{
+				TrackRestrictedShortcut(key, modifier, state, block);
+			}
+
 			block |= modifier.HasFlag(KeyModifier.Injected) && !settings.AllowInjected;
+
+			if (clipboardActionAttempted != null)
+			{
+				TrackClipboardAction(key, modifier, state, block);
+			}
 
 			if (block)
 			{
@@ -85,6 +116,80 @@ namespace SafeExamBrowser.Monitoring.Keyboard
 			}
 
 			return block;
+		}
+
+		private void TrackClipboardAction(Key key, KeyModifier modifier, KeyState state, bool blocked)
+		{
+			string operation;
+
+			switch (key)
+			{
+				case Key.C:
+					operation = "copy";
+					break;
+				case Key.X:
+					operation = "cut";
+					break;
+				case Key.V:
+					operation = "paste";
+					break;
+				default:
+					return;
+			}
+
+			if (state == KeyState.Released)
+			{
+				heldClipboardKeys.Remove(key);
+			}
+			else if (state == KeyState.Pressed && heldClipboardKeys.Add(key) &&
+				modifier.HasFlag(KeyModifier.Ctrl) && !modifier.HasFlag(KeyModifier.Alt))
+			{
+				clipboardActionAttempted(operation, blocked);
+			}
+		}
+
+		private void TrackRestrictedShortcut(Key key, KeyModifier modifier, KeyState state, bool blocked)
+		{
+			if (state == KeyState.Released && heldShortcutKeys.Remove(key))
+			{
+				return;
+			}
+
+			// Some Print Screen presses reach the hook with only a key-up message.
+			if (!blocked || (state != KeyState.Pressed && (state != KeyState.Released || key != Key.PrintScreen)))
+			{
+				return;
+			}
+
+			string shortcut, operation;
+
+			switch (key)
+			{
+				case Key.PrintScreen:
+					shortcut = "PrintScreen";
+					operation = "screenshot";
+					break;
+				case Key.Tab when modifier.HasFlag(KeyModifier.Alt):
+					shortcut = "Alt+Tab";
+					operation = "switch_application";
+					break;
+				case Key.F4 when modifier.HasFlag(KeyModifier.Alt):
+					shortcut = "Alt+F4";
+					operation = "close_window";
+					break;
+				case Key.LWin:
+				case Key.RWin:
+					shortcut = "Windows";
+					operation = "open_system_ui";
+					break;
+				default:
+					return;
+			}
+
+			if (state == KeyState.Released || heldShortcutKeys.Add(key))
+			{
+				restrictedShortcutAttempted(shortcut, operation);
+			}
 		}
 
 		private void Log(Key key, int keyCode, KeyModifier modifier, KeyState state)

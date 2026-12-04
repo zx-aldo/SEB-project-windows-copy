@@ -7,7 +7,10 @@
  */
 
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Threading;
 using SafeExamBrowser.WindowsApi.Constants;
 using SafeExamBrowser.WindowsApi.Contracts.Events;
 using SafeExamBrowser.WindowsApi.Delegates;
@@ -17,12 +20,13 @@ namespace SafeExamBrowser.WindowsApi.Hooks
 {
 	internal class KeyboardHook
 	{
+		private readonly KeyboardHookCallback callback;
 		private bool altPressed, ctrlPressed;
-		private KeyboardHookCallback callback;
+		private Dispatcher dispatcher;
 		private IntPtr handle;
 		private HookDelegate hookDelegate;
 
-		internal Guid Id { get; private set; }
+		internal Guid Id { get; }
 
 		internal KeyboardHook(KeyboardHookCallback callback)
 		{
@@ -32,20 +36,55 @@ namespace SafeExamBrowser.WindowsApi.Hooks
 
 		internal void Attach()
 		{
-			var process = System.Diagnostics.Process.GetCurrentProcess();
-			var module = process.MainModule;
-			var moduleHandle = Kernel32.GetModuleHandle(module.ModuleName);
+			dispatcher = Dispatcher.CurrentDispatcher;
+			IntPtr moduleHandle;
+
+			using (var process = System.Diagnostics.Process.GetCurrentProcess())
+			{
+				moduleHandle = Kernel32.GetModuleHandle(process.MainModule.ModuleName);
+			}
 
 			// IMPORTANT:
 			// Ensures that the hook delegate does not get garbage collected prematurely, as it will be passed to unmanaged code.
 			// Not doing so will result in a <c>CallbackOnCollectedDelegate</c> error and subsequent application crash!
 			hookDelegate = new HookDelegate(LowLevelKeyboardProc);
 			handle = User32.SetWindowsHookEx(HookType.WH_KEYBOARD_LL, hookDelegate, moduleHandle, 0);
+
+			if (handle == IntPtr.Zero)
+			{
+				throw new Win32Exception(Marshal.GetLastWin32Error());
+			}
 		}
 
-		internal bool Detach()
+		internal void Run()
 		{
-			return User32.UnhookWindowsHookEx(handle);
+			// WH_KEYBOARD_LL callbacks are delivered to the installing thread through its message loop.
+			try
+			{
+				Dispatcher.Run();
+			}
+			finally
+			{
+				ReleaseNativeHook();
+			}
+		}
+
+		internal int Detach()
+		{
+			var error = ReleaseNativeHook();
+
+			// A running callback can still dispatch work to the caller's UI thread.
+			dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
+
+			return error;
+		}
+
+		private int ReleaseNativeHook()
+		{
+			var currentHandle = Interlocked.Exchange(ref handle, IntPtr.Zero);
+
+			return currentHandle != IntPtr.Zero && !User32.UnhookWindowsHookEx(currentHandle)
+				? Marshal.GetLastWin32Error() : 0;
 		}
 
 		private IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam)
