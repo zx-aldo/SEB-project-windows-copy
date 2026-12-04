@@ -7,13 +7,21 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Xml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 using SafeExamBrowser.Client.ExamEvents;
+using SafeExamBrowser.Client.Telemetry;
+using SafeExamBrowser.Logging.Contracts;
 
 namespace SafeExamBrowser.Client.UnitTests
 {
@@ -104,25 +112,111 @@ namespace SafeExamBrowser.Client.UnitTests
 			}
 		}
 
+		[TestMethod]
+		public void DockerDelivery_RetriesWithTheSameStructuredEventAndNoFallbackOnSuccess()
+		{
+			const string data = "{\"event_id\":\"same-id\",\"session_id\":\"exam-session\",\"type\":\"focus_change\"}";
+			const string timestamp = "2026-01-01T00:00:00.0000000Z";
+			var logger = new Mock<ILogger>();
+			var handler = new TelemetryHandler(HttpStatusCode.ServiceUnavailable, HttpStatusCode.NoContent);
+			var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".jsonl");
+			var telemetry = new TelemetryService(logger.Object, handler: handler) { CustomUserID = "student" };
+
+			try
+			{
+				using (var delivery = new ExamEventDelivery(telemetry, "configuration-key", path, logger.Object))
+				{
+					delivery.Enqueue("focus_change", timestamp, data);
+				}
+
+				Assert.AreEqual(2, handler.Bodies.Count);
+				Assert.AreEqual(handler.Bodies[0], handler.Bodies[1]);
+				Assert.AreEqual(TelemetryService.DEFAULT_ENDPOINT, handler.Endpoint.AbsoluteUri);
+				Assert.AreEqual("application/json", handler.MediaType);
+				var request = Parse(handler.Bodies[0]);
+
+				Assert.AreEqual("focus_change", request["event"].InnerText);
+				Assert.AreEqual(timestamp, request["timestamp"].InnerText);
+				Assert.AreEqual("configuration-key", request["sessionId"].InnerText);
+				Assert.AreEqual("student", request["customUserId"].InnerText);
+				Assert.AreEqual("same-id", request["data"]["event_id"].InnerText);
+				Assert.AreEqual("exam-session", request["data"]["session_id"].InnerText);
+				Assert.IsFalse(File.Exists(path));
+			}
+			finally
+			{
+				File.Delete(path);
+			}
+		}
+
+		[TestMethod]
+		public void DockerDelivery_KeepsARejectedEventInTheFallbackFile()
+		{
+			const string data = "{\"event_id\":\"same-id\",\"type\":\"peripheral_change\"}";
+			var logger = new Mock<ILogger>();
+			var handler = new TelemetryHandler(HttpStatusCode.BadRequest);
+			var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".jsonl");
+			var telemetry = new TelemetryService(logger.Object, handler: handler);
+
+			try
+			{
+				using (var delivery = new ExamEventDelivery(telemetry, "session", path, logger.Object))
+				{
+					delivery.Enqueue("peripheral_change", "2026-01-01T00:00:00.0000000Z", data);
+				}
+
+				Assert.AreEqual(1, handler.Bodies.Count);
+				CollectionAssert.AreEqual(new[] { data }, File.ReadAllLines(path));
+			}
+			finally
+			{
+				File.Delete(path);
+			}
+		}
+
 		private static ExamEventLog CreateLog(TextWriter writer)
 		{
-			return new ExamEventLog(writer, "session", "user", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+			return new ExamEventLog((type, timestamp, json) => writer.WriteLine(json), "session", "user", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 		}
 
 		private static XmlElement[] Read(StringWriter output, string eventType)
 		{
 			return output.ToString().Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries)
-				.Select(line =>
-				{
-					using (var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(line), XmlDictionaryReaderQuotas.Max))
-					{
-						var document = new XmlDocument();
-						document.Load(reader);
-						return document.DocumentElement;
-					}
-				})
+				.Select(Parse)
 				.Where(record => record["type"].InnerText == eventType)
 				.ToArray();
+		}
+		private static XmlElement Parse(string json)
+		{
+			using (var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json), XmlDictionaryReaderQuotas.Max))
+			{
+				var document = new XmlDocument();
+				document.Load(reader);
+				return document.DocumentElement;
+			}
+		}
+
+		private sealed class TelemetryHandler : HttpMessageHandler
+		{
+			private readonly HttpStatusCode[] responses;
+
+			internal List<string> Bodies { get; } = new List<string>();
+			internal Uri Endpoint { get; private set; }
+			internal string MediaType { get; private set; }
+
+			internal TelemetryHandler(params HttpStatusCode[] responses)
+			{
+				this.responses = responses;
+			}
+
+			protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+			{
+				Endpoint = request.RequestUri;
+				MediaType = request.Content.Headers.ContentType.MediaType;
+				var index = Bodies.Count;
+				Bodies.Add(await request.Content.ReadAsStringAsync());
+				return new HttpResponseMessage(index < responses.Length ? responses[index] : HttpStatusCode.BadRequest);
+			}
 		}
 	}
 }

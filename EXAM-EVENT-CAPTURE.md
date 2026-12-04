@@ -1,6 +1,6 @@
 # Capture live exam events for §5
 
-The Windows client starts the JSON Lines collector after a successful session startup and flushes it during normal shutdown. Launch the rebuilt SEB runtime and open a local test exam configuration. The client writes a companion file next to its normal client log. The filename ends in `.<session-id>.events.jsonl`, and the client log reports the exact output path.
+The Windows client sends structured exam events to the existing `http://localhost:5000/telemetry` receiver. Start the Docker container that serves that endpoint and confirm its port is published on the same Windows machine as SEB. The receiver gets the usual telemetry envelope. Its `event` field contains the event type and its `data` field contains the complete §5 JSON record.
 
 ## Build
 
@@ -23,18 +23,19 @@ $env:SEB_EXAM_REQUIRED_WEBCAM_PNP_ID = 'paste the device instance path here'
 
 Start once with it present and unplug it for at least 20 seconds to allow the inventory to observe more than 15 seconds of absence. Start a separate capture with the configured webcam already absent to exercise the startup `critical` record.
 
-Exit SEB normally. In PowerShell, point the following command at the file shown in the normal client log:
+## Read the Docker logs
+
+After triggering the events, close SEB normally. Run `docker ps` to find the receiver container name, then substitute it in this command:
 
 ```powershell
-$path = 'C:\path\to\capture.events.jsonl'
-$records = Get-Content -LiteralPath $path | ForEach-Object { $_ | ConvertFrom-Json }
-$records | Group-Object -Property type | Select-Object Name, Count
-$records | Where-Object {
-    $_.severity -eq 'suspicious' -or $_.severity -eq 'critical'
-} | ForEach-Object { $_ | ConvertTo-Json -Depth 4 -Compress }
+$container = 'replace-with-your-receiver-container-name'
+docker logs --since 10m $container 2>&1 |
+    Select-String 'focus_change|peripheral_change|connectivity_change|restricted_shortcut'
 ```
 
-For §5, take the original JSON lines from the capture. For timed events, also include the corresponding return or recovery record so readers can see the measured duration.
+This displays requests if the receiver prints incoming telemetry to its container output. For §5, use the structured record under `data`, including the return or recovery record for timed events.
+
+The Windows client retries transient delivery failures during the session. Normal shutdown gives delivery a final five-second retry window. Records rejected by the receiver or still pending at shutdown are saved in an `.unsent.events.jsonl` file next to the ordinary SEB client log. The fallback file is created only when needed and is not replayed automatically. Retries preserve `event_id`, so repeated requests with the same ID can be identified as one event.
 
 ## What the prototype measures
 
@@ -42,6 +43,6 @@ For §5, take the original JSON lines from the capture. For timed events, also i
 - The peripheral collector compares selected USB Plug and Play devices and an optionally configured webcam. `required` is true only for the configured webcam. `permitted` is true under the prototype's observation policy.
 - Connectivity is based on Windows network-interface availability. An active interface can still exist while the internet or Moodle is unreachable.
 - Shortcut records represent actual named shortcuts suppressed by the existing keyboard interceptor. It reports Print Screen, Alt+Tab, Alt+F4, and the Windows key. Attempts are counted separately for each shortcut.
-- The output stores the SEB session ID. The `user_id` is a session-scoped Windows-account pseudonym. Raw account and Plug and Play identifiers stay out of the JSON. The log is local to the client.
+- The structured record stores the SEB session ID and a session-scoped Windows-account pseudonym as `user_id`. The outer telemetry envelope uses the existing configuration key and configured custom user ID so the receiver can group it with its current telemetry. The structured record contains no raw Windows account or Plug and Play identifiers.
 
 The `SafeExamBrowser.Client.UnitTests` project includes lifecycle and classification checks. A live Windows capture is required to exercise the native hooks, device watcher, and network callbacks.

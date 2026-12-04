@@ -11,9 +11,9 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Threading;
 using SafeExamBrowser.Client.ExamEvents;
+using SafeExamBrowser.Client.Telemetry;
 using SafeExamBrowser.Logging.Contracts;
 using SafeExamBrowser.Monitoring.Applications;
 using SafeExamBrowser.Settings.Security;
@@ -40,6 +40,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 		private Timer timer;
 		private Guid? observationHook;
 		private ExamEventLog log;
+		private ExamEventDelivery delivery;
 		private string requiredWebcamId;
 		private string pseudonymSalt;
 		private uint clientProcessId;
@@ -82,13 +83,12 @@ namespace SafeExamBrowser.Client.Responsibilities
 				return;
 			}
 
-			var path = default(string);
-			StreamWriter output = null;
+			TelemetryService telemetry = null;
 			BlockingCollection<Action> pending = null;
 
 			try
 			{
-				path = Path.ChangeExtension(Context.AppConfig.ClientLogFilePath, $"{Context.SessionId:N}.events.jsonl");
+				var fallbackPath = Path.ChangeExtension(Context.AppConfig.ClientLogFilePath, $"{Context.SessionId:N}.unsent.events.jsonl");
 				var sessionId = Context.SessionId.ToString("D");
 				pseudonymSalt = Guid.NewGuid().ToString("N");
 				var userId = Context.HashAlgorithm.GenerateHashFor($"{pseudonymSalt}:user:{userInfo.GetUserSid()}");
@@ -99,11 +99,13 @@ namespace SafeExamBrowser.Client.Responsibilities
 				}
 
 				requiredWebcamId = Environment.GetEnvironmentVariable("SEB_EXAM_REQUIRED_WEBCAM_PNP_ID")?.Trim();
-				output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false));
+				telemetry = new TelemetryService(Logger) { CustomUserID = Settings.CustomUserID ?? string.Empty };
+				var telemetrySessionId = Settings.Browser.ConfigurationKey;
+				delivery = new ExamEventDelivery(telemetry, string.IsNullOrEmpty(telemetrySessionId) ? sessionId : telemetrySessionId, fallbackPath, Logger);
 				clock = Stopwatch.StartNew();
-				log = new ExamEventLog(output, sessionId, userId, DateTime.UtcNow);
+				log = new ExamEventLog(delivery.Enqueue, sessionId, userId, DateTime.UtcNow);
 				pending = new BlockingCollection<Action>();
-				writerThread = new Thread(() => WriteEvents(pending, output)) { IsBackground = true, Name = "SEB exam event writer" };
+				writerThread = new Thread(() => WriteEvents(pending)) { IsBackground = true, Name = "SEB exam event writer" };
 				writerThread.Start();
 
 				lock (queueLock)
@@ -113,7 +115,16 @@ namespace SafeExamBrowser.Client.Responsibilities
 			}
 			catch (Exception e)
 			{
-				output?.Dispose();
+				if (delivery != null)
+				{
+					delivery.Dispose();
+					delivery = null;
+				}
+				else
+				{
+					telemetry?.Dispose();
+				}
+
 				pending?.Dispose();
 				writerThread = null;
 				Logger.Error("Failed to start the exam event log.", e);
@@ -156,7 +167,7 @@ namespace SafeExamBrowser.Client.Responsibilities
 			}
 
 			timer = new Timer(Tick, null, 0, 500);
-			Logger.Info($"Recording structured exam events to '{path}'.");
+			Logger.Info($"Sending structured exam events to '{TelemetryService.DEFAULT_ENDPOINT}'.");
 		}
 
 		private void Stop()
@@ -196,6 +207,8 @@ namespace SafeExamBrowser.Client.Responsibilities
 			writerThread.Join();
 			writerThread = null;
 			pending.Dispose();
+			delivery.Dispose();
+			delivery = null;
 		}
 
 		private bool Post(Action<long> action)
@@ -271,11 +284,10 @@ namespace SafeExamBrowser.Client.Responsibilities
 			}
 		}
 
-		private void WriteEvents(BlockingCollection<Action> pending, StreamWriter output)
+		private void WriteEvents(BlockingCollection<Action> pending)
 		{
 			try
 			{
-				using (output)
 				using (peripheralMonitor)
 				{
 					connectedDevices.Clear();

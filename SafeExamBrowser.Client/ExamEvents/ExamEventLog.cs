@@ -20,7 +20,7 @@ namespace SafeExamBrowser.Client.ExamEvents
 	{
 		private readonly string sessionId;
 		private readonly string userId;
-		private readonly TextWriter output;
+		private readonly Action<string, string, string> emit;
 		private readonly DateTime startedAtUtc;
 		private readonly Dictionary<string, Queue<long>> shortcutAttempts =
 			new Dictionary<string, Queue<long>>();
@@ -34,9 +34,9 @@ namespace SafeExamBrowser.Client.ExamEvents
 		private int focusLosses;
 		private bool focusEscalated;
 
-		public ExamEventLog(TextWriter output, string sessionId, string userId, DateTime startedAtUtc)
+		public ExamEventLog(Action<string, string, string> emit, string sessionId, string userId, DateTime startedAtUtc)
 		{
-			this.output = output;
+			this.emit = emit;
 			this.sessionId = sessionId;
 			this.userId = userId;
 			this.startedAtUtc = startedAtUtc;
@@ -206,8 +206,7 @@ namespace SafeExamBrowser.Client.ExamEvents
 			using (var buffer = new MemoryStream())
 			{
 				new DataContractJsonSerializer(typeof(ExamEvent<T>)).WriteObject(buffer, record);
-				output.WriteLine(Encoding.UTF8.GetString(buffer.ToArray()));
-				output.Flush();
+				emit(record.Type, record.Timestamp, Encoding.UTF8.GetString(buffer.ToArray()));
 			}
 
 			if (severity == "suspicious" && outageStartedAt.HasValue && type != "connectivity_change")

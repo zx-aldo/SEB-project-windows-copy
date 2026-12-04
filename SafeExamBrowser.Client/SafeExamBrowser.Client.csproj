@@ -89,6 +89,7 @@
     <Compile Include="Operations\RuntimeConnectionOperation.cs" />
     <Compile Include="Communication\ClientHost.cs" />
     <Compile Include="CompositionRoot.cs" />
+    <Compile Include="ExamEvents\ExamEventDelivery.cs" />
     <Compile Include="ExamEvents\ExamEventLog.cs" />
     <Compile Include="Responsibilities\ExamEventResponsibility.cs" />
     <Compile Include="Notifications\AboutNotification.cs" />
